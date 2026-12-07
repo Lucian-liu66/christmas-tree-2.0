@@ -4,7 +4,7 @@
 
 深邃夜空 + 流动极光 + 金色粒子星环 + 三层六角晶体飘雪 + UnrealBloom 泛光，
 点击「点击开启」后：流星光球螺旋汇聚 → 粒子圣诞树自下而上螺旋生长 →
-`Merry Christmas` 祝福揭晓 → 粒子烟花持续盛放 → 金色粒子汇聚出年份 2027。
+`Merry Christmas` 祝福揭晓 → 粒子烟花持续盛放 → 金色粒子汇聚出年份 2026。
 
 在线访问（GitHub Pages 自动部署后）：`https://<你的用户名>.github.io/christmas-tree-2.0/`
 
@@ -31,7 +31,7 @@ https://<你的用户名>.github.io/christmas-tree-2.0/?to=小明&from=阿华&ye
 | --- | --- | --- |
 | `to` | 收件人名字 | （空） |
 | `from` | 署名 | （空） |
-| `year` | 年份字样 | `2027` |
+| `year` | 年份字样 | `2026` |
 | `intro` | 开场提示文字 | `有一份圣诞祝福请查收` |
 
 也可以直接改 `src/config.js` 里的 `text`、`colors`、`particles`、
@@ -39,7 +39,7 @@ https://<你的用户名>.github.io/christmas-tree-2.0/?to=小明&from=阿华&ye
 
 ## 自定义音乐
 
-默认使用 Web Audio API 合成的八音盒 / 风铃版《Jingle Bells》循环，
+默认使用 Web Audio API 合成的八音盒 / 风铃版《Last Christmas》循环，
 无需任何音频文件。
 
 想换成自己的音乐：
