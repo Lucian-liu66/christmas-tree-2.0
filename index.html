@@ -42,7 +42,15 @@
       <button id="fullscreen-btn" class="ctrl-btn" type="button" title="全屏切换" aria-label="全屏切换">⛶</button>
     </div>
 
-    <div id="drag-hint" class="drag-hint" aria-hidden="true">拖动旋转 · 滚轮缩放 · 点击天空放烟花 · 点击礼盒开礼物</div>
+    <!-- 参考款式的操作栏：炸开 / 汇聚 / 主题 / 自动旋转（树成型后出现） -->
+    <div id="action-bar" class="action-bar" role="group" aria-label="互动操作栏">
+      <button id="explode-btn" class="action-btn" type="button">💥 炸开</button>
+      <button id="gather-btn" class="action-btn" type="button">✨ 汇聚</button>
+      <button id="theme-btn" class="action-btn" type="button">🎨 银白</button>
+      <button id="rotate-btn" class="action-btn" type="button">🔄 自动旋转</button>
+    </div>
+
+    <div id="drag-hint" class="drag-hint" aria-hidden="true">拖动旋转 · 滚轮缩放 · 点击天空放烟花 · 点击礼盒开礼物 · 双击 / 上滑炸开</div>
     <div id="gift-toast" class="gift-toast" aria-live="polite"></div>
   </div>
   <script type="module" src="/src/main.js"></script>
