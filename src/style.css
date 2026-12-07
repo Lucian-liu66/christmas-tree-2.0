@@ -90,6 +90,21 @@ html, body {
 }
 .drag-hint.show { opacity: 1; }
 
+/* 礼盒打开后的提示：屏幕上方中央的毛玻璃小 pill */
+.gift-toast {
+  position: absolute; left: 50%; top: 20%;
+  transform: translateX(-50%) translateY(-8px);
+  padding: 10px 22px; border-radius: 999px;
+  background: rgba(10, 18, 38, .55);
+  border: 1px solid rgba(255, 225, 160, .45);
+  box-shadow: 0 0 24px rgba(255, 200, 110, .35);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  color: #fff6dd; font-size: 15px; letter-spacing: .12em; white-space: nowrap;
+  opacity: 0; transition: opacity .45s ease, transform .45s ease;
+  pointer-events: none; z-index: 6;
+}
+.gift-toast.show { opacity: 1; transform: translateX(-50%); }
+
 @media (max-width: 640px) {
   .intro-card { padding: 36px 26px 30px; border-radius: 24px; }
   .drag-hint { display: none; }
