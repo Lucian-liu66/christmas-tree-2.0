@@ -198,7 +198,65 @@ export function createTree(scene, isMobile, glowTex) {
   starGroup.add(starLight)
   group.add(starGroup)
 
-  // ---------- 树底礼盒（微光小元素） ----------
+  // ---------- 树底礼盒（可点击打开，里面藏着圣诞礼物） ----------
+  // 每个礼盒 = 盒身 + 可掀开的盖子 + 藏在里面的礼物（初始缩到看不见）
+  function makeGiftContent(kind, glow) {
+    const g = new THREE.Group()
+    if (kind === 'star') {
+      const shape = new THREE.Shape()
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? 0.34 : 0.14
+        const a = (i * Math.PI) / 5 - Math.PI / 2
+        const x = Math.cos(a) * rad
+        const y = Math.sin(a) * rad
+        if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y)
+      }
+      shape.closePath()
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.1, bevelEnabled: false })
+      geo.center()
+      g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd166 })))
+    } else if (kind === 'tree') {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.26, 0.55, 12),
+        new THREE.MeshBasicMaterial({ color: 0x2fae6e })
+      )
+      cone.position.y = 0.28
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 0.16, 8),
+        new THREE.MeshBasicMaterial({ color: 0x8a5a2b })
+      )
+      trunk.position.y = -0.02
+      const top = new THREE.Mesh(
+        new THREE.SphereGeometry(0.06, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffe9a8 })
+      )
+      top.position.y = 0.58
+      g.add(cone, trunk, top)
+    } else if (kind === 'heart') {
+      const shape = new THREE.Shape()
+      shape.moveTo(0, -0.28)
+      shape.bezierCurveTo(-0.42, -0.02, -0.32, 0.3, 0, 0.12)
+      shape.bezierCurveTo(0.32, 0.3, 0.42, -0.02, 0, -0.28)
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 })
+      geo.center()
+      g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff7fb3 })))
+    } else {
+      // crystal：冰晶雪花（八面体）
+      const crystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.32),
+        new THREE.MeshBasicMaterial({ color: 0x9fd4ff })
+      )
+      g.add(crystal)
+    }
+    const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glow, color: 0xffe9a8, transparent: true, opacity: 0.85,
+      depthWrite: false, blending: THREE.AdditiveBlending
+    }))
+    glowSprite.scale.setScalar(1.4)
+    g.add(glowSprite)
+    return g
+  }
+
   const giftColors = [0xc0392b, 0x2e6fb0, 0x8e44ad]
   const gifts = new THREE.Group()
   const giftDefs = [
@@ -207,29 +265,95 @@ export function createTree(scene, isMobile, glowTex) {
     { x: 1.4, z: -1.9, s: 0.3, c: 2 },
     { x: -1.2, z: -2.2, s: 0.38, c: 0 }
   ]
-  for (const d of giftDefs) {
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(d.s, d.s, d.s),
+  const giftList = []
+  const giftMeshes = []
+  giftDefs.forEach((d, i) => {
+    const def = CONFIG.gifts[i % CONFIG.gifts.length]
+    const giftGroup = new THREE.Group()
+    giftGroup.position.set(d.x, 0, d.z)
+    giftGroup.rotation.y = rnd() * Math.PI
+    // 盒身
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(d.s, d.s * 0.72, d.s),
       new THREE.MeshBasicMaterial({ color: giftColors[d.c] })
     )
-    box.position.set(d.x, d.s / 2, d.z)
-    box.rotation.y = rnd() * Math.PI
-    const ribbon = new THREE.Mesh(
-      new THREE.BoxGeometry(d.s * 1.02, d.s * 0.16, d.s * 1.02),
+    body.position.y = d.s * 0.36
+    giftGroup.add(body)
+    // 盒身上的丝带
+    const ribbonH = new THREE.Mesh(
+      new THREE.BoxGeometry(d.s * 1.02, d.s * 0.14, d.s * 1.02),
       new THREE.MeshBasicMaterial({ color: 0xffe9a8 })
     )
-    ribbon.position.copy(box.position)
-    ribbon.rotation.y = box.rotation.y
-    const ribbon2 = new THREE.Mesh(
-      new THREE.BoxGeometry(d.s * 0.16, d.s * 1.02, d.s * 1.02),
+    ribbonH.position.y = d.s * 0.36
+    const ribbonV = new THREE.Mesh(
+      new THREE.BoxGeometry(d.s * 0.14, d.s * 0.72, d.s * 1.02),
       new THREE.MeshBasicMaterial({ color: 0xffe9a8 })
     )
-    ribbon2.position.copy(box.position)
-    ribbon2.rotation.y = box.rotation.y
-    gifts.add(box, ribbon, ribbon2)
-  }
+    ribbonV.position.y = d.s * 0.36
+    giftGroup.add(ribbonH, ribbonV)
+    // 盖子（可掀开）：单独一组，方便做掀盖动画
+    const lidGroup = new THREE.Group()
+    lidGroup.position.y = d.s * 0.72
+    const lid = new THREE.Mesh(
+      new THREE.BoxGeometry(d.s * 1.08, d.s * 0.18, d.s * 1.08),
+      new THREE.MeshBasicMaterial({ color: giftColors[d.c], transparent: true })
+    )
+    lid.position.y = d.s * 0.09
+    const lidRibbon = new THREE.Mesh(
+      new THREE.BoxGeometry(d.s * 0.16, d.s * 0.2, d.s * 1.1),
+      new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true })
+    )
+    lidRibbon.position.y = d.s * 0.09
+    lidGroup.add(lid, lidRibbon)
+    giftGroup.add(lidGroup)
+    // 藏在里面的礼物，初始缩到最小
+    const content = makeGiftContent(def.kind, glowTex)
+    content.position.y = d.s * 0.72 + 0.32
+    content.scale.setScalar(0.001)
+    content.visible = false
+    giftGroup.add(content)
+    const gift = {
+      group: giftGroup, lidGroup, lid, lidRibbon, content,
+      lidHomeY: d.s * 0.72, contentHomeY: d.s * 0.72 + 0.32,
+      name: def.name, kind: def.kind,
+      opened: false, openT: 0, phase: rnd() * Math.PI * 2
+    }
+    giftGroup.traverse((o) => { o.userData.gift = gift })
+    giftList.push(gift)
+    giftMeshes.push(giftGroup)
+    gifts.add(giftGroup)
+  })
   gifts.visible = false
   group.add(gifts)
+
+  function resetGifts() {
+    for (const gift of giftList) {
+      gift.opened = false
+      gift.openT = 0
+      gift.lidGroup.position.y = gift.lidHomeY
+      gift.lidGroup.rotation.z = 0
+      gift.lid.material.opacity = 1
+      gift.lidRibbon.material.opacity = 1
+      gift.content.visible = false
+      gift.content.scale.setScalar(0.001)
+      gift.content.position.y = gift.contentHomeY
+    }
+  }
+
+  function openGift(gift) {
+    if (!gift) return false
+    const wasOpened = gift.opened
+    gift.opened = true
+    gift.openT = 0
+    gift.content.visible = true
+    return wasOpened
+  }
+
+  function easeOutBack(x) {
+    const c1 = 1.70158
+    const c3 = c1 + 1
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2)
+  }
 
   // 树心暖光：成型后点亮
   const coreLight = new THREE.PointLight(0xffc86e, 0, 14, 1.8)
@@ -287,6 +411,10 @@ export function createTree(scene, isMobile, glowTex) {
     group,
     ringGroup,
     meteor,
+    gifts: giftList,
+    giftMeshes,
+    openGift,
+    resetGifts,
     treeHeight: TREE_H,
     get growth() {
       return growth
@@ -306,9 +434,26 @@ export function createTree(scene, isMobile, glowTex) {
     reset() {
       this.setGrowth(0)
       group.rotation.y = 0
+      resetGifts()
     },
     update(t, dt) {
       treeUniforms.uTime.value = t
+      // 礼盒开盖动画：盖子掀起 + 礼物弹出来，之后礼物轻轻上下浮动、缓慢自转
+      for (const gift of giftList) {
+        if (!gift.opened) continue
+        if (gift.openT < 1) {
+          gift.openT = Math.min(1, gift.openT + dt * 1.8)
+          const e = easeOutBack(gift.openT)
+          gift.content.scale.setScalar(Math.max(0.001, e))
+          gift.lidGroup.position.y = gift.lidHomeY + gift.openT * 0.85
+          gift.lidGroup.rotation.z = -gift.openT * 0.9
+          gift.lid.material.opacity = 1 - gift.openT * 0.85
+          gift.lidRibbon.material.opacity = 1 - gift.openT * 0.85
+        } else {
+          gift.content.position.y = gift.contentHomeY + Math.sin(t * 2 + gift.phase) * 0.07
+          gift.content.rotation.y += dt * 0.8
+        }
+      }
       // 星环缓慢旋转 + 呼吸
       ringGroup.rotation.y = t * 0.045
       ringMat.opacity = 0.82 + 0.14 * Math.sin(t * 0.9)
