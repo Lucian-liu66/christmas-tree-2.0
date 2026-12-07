@@ -1,0 +1,111 @@
+// ============================================================
+// config.js —— 全部可自定义项都集中在这里
+// 改文案 / 颜色 / 粒子数量 / 音乐，都不用动别的代码。
+// 也可以直接用链接参数覆盖文案，例如：
+//   ?to=小明&from=阿华&year=2026
+// ============================================================
+
+export const CONFIG = {
+  // ---- 文案（URL 参数 to / from / year 会优先覆盖） ----
+  text: {
+    intro: '有一份圣诞祝福请查收',
+    startButton: '点击开启',
+    greeting: 'Merry Christmas',
+    // to / from 为空时不显示副标题；有值时显示为 “To 小明 · From 阿华”
+    to: '',
+    from: '',
+    year: '2027'
+  },
+
+  // ---- 颜色：拒绝刺眼荧光，只用柔和的深空 / 香槟金 / 冰蓝 ----
+  colors: {
+    background: 0x02040c,
+    tree: {
+      silver: 0xeaf2ff,
+      ice: 0x9fd4ff,
+      gold: 0xffd98c,
+      champagne: 0xffe9b0
+    },
+    lights: [0xffd166, 0xc0392b, 0x7cc4ff, 0xd9a7ff, 0xff9ff3],
+    fireworks: [0xffd166, 0xd9a7ff, 0xeaf2ff, 0xffa26b, 0xff8fb3],
+    aurora: ['#2effb0', '#3ad2ff', '#b07cff'], // 翡翠绿 / 冰青 / 淡紫罗兰
+    ring: { gold: 0xffc86e, silver: 0xdfeaff }
+  },
+
+  // ---- 粒子数量（移动端会自动按比例下调，保证流畅） ----
+  particles: {
+    tree: 9000,        // 树身粒子（桌面）
+    treeMobile: 4500,
+    ring: 5200,
+    ringMobile: 2800,
+    stars: 1100,
+    starsMobile: 650,
+    snow: 900,         // 三层雪花总和（桌面）
+    snowMobile: 480,
+    garland: 420,
+    lights: 150
+  },
+
+  // ---- 时间轴（秒） ----
+  timeline: {
+    meteorDuration: 3.0,   // 光球螺旋滑行 0–3s
+    growDuration: 4.0,     // 树螺旋生长 3–7s
+    greetingDelay: 7.2,    // 祝福揭晓
+    yearDelay: 11.0        // 年份汇聚显现（高潮后数秒）
+  },
+
+  // ---- 泛光（Bloom）：阈值 0.55 左右，避免过曝发白 ----
+  bloom: {
+    strength: 0.85,
+    radius: 0.55,
+    threshold: 0.55
+  },
+
+  // ---- 相机 ----
+  camera: {
+    fov: 50,
+    distance: 13.5,       // 桌面
+    distanceMobile: 17.5, // 手机竖屏拉远
+    minDistance: 7,
+    maxDistance: 24,
+    minPolar: 0.45,       // 限制垂直角度，防止穿到地面下方
+    maxPolar: 1.48
+  },
+
+  // ---- 音频 ----
+  // musicUrl 留空时使用 Web Audio 合成的八音盒 / 风铃旋律（Jingle Bells）作为兜底。
+  // 想换成自己的音乐：把 .mp3 放到 public/（例如 public/music.mp3），
+  // 然后把下面改成 musicUrl: './music.mp3' 即可；注意仍需在“点击开启”后播放。
+  audio: {
+    musicUrl: '',
+    musicVolume: 0.5,
+    chimeVolume: 0.6
+  }
+}
+
+// URL 参数覆盖文案：?to=名字&from=署名&year=2026
+export function applyUrlParams(config) {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const to = params.get('to')
+    const from = params.get('from')
+    const year = params.get('year')
+    const intro = params.get('intro')
+    if (to) config.text.to = to
+    if (from) config.text.from = from
+    if (year) config.text.year = year
+    if (intro) config.text.intro = intro
+  } catch {
+    // 忽略解析错误，沿用默认文案
+  }
+  return config
+}
+
+// 副标题：To / From 有其一才显示
+export function greetingSub(config) {
+  const { to, from } = config.text
+  if (to && from) return `To ${to} · From ${from}`
+  if (to) return `To ${to}`
+  if (from) return `From ${from}`
+  return ''
+}
