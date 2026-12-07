@@ -69,6 +69,16 @@ export class AudioEngine {
     this.tone(freq * 5.4, when, 0.35, 'sine', vol * 0.15)
   }
 
+  /** 礼盒打开时的上行风铃音（四音） */
+  giftChime() {
+    if (!this.ensure()) return
+    const now = this.ctx.currentTime + 0.02
+    this.bell(1318.51, now, 0.35)
+    this.bell(1567.98, now + 0.09, 0.32)
+    this.bell(2093.0, now + 0.18, 0.3)
+    this.bell(2637.02, now + 0.27, 0.25)
+  }
+
   /** 点击开启时的清脆叮咚（上行三音） */
   chime() {
     if (!this.ensure()) return
