@@ -45,6 +45,11 @@ const musicBtn = document.getElementById('music-btn')
 const replayBtn = document.getElementById('replay-btn')
 const fullscreenBtn = document.getElementById('fullscreen-btn')
 const dragHintEl = document.getElementById('drag-hint')
+const actionBarEl = document.getElementById('action-bar')
+const explodeBtn = document.getElementById('explode-btn')
+const gatherBtn = document.getElementById('gather-btn')
+const themeBtn = document.getElementById('theme-btn')
+const rotateBtn = document.getElementById('rotate-btn')
 const giftToastEl = document.getElementById('gift-toast')
 let giftToastTimer = null
 function showGiftToast(text) {
@@ -77,7 +82,52 @@ function setState(next) {
 function showCelebrationUI() {
   greetingEl.classList.add('show')
   dragHintEl.classList.add('show')
+  actionBarEl.classList.add('show')
 }
+
+// ---------- 绽放脉冲：炸开 / 汇聚时 Bloom 短暂增强，像光晕绽开一样 ----------
+let bloomTarget = CONFIG.bloom.strength
+let bloomPulseUntil = 0
+function bloomPulse(strength = 1.5, ms = 900) {
+  bloomTarget = strength
+  bloomPulseUntil = performance.now() + ms
+}
+
+// ---------- 参考款互动：炸开 / 汇聚 / 主题循环 / 自动旋转 ----------
+function doExplode() {
+  if (state !== 'celebration' || tree.exploded) return
+  tree.explode()
+  bloomPulse(1.6, 1000)
+  fireworks.burstAt(0, 4.5, 0)
+  audio.fireworkPop()
+  showGiftToast('💥 粒子炸开 · 点 ✨ 汇聚可以重组')
+}
+function doGather() {
+  if (state !== 'celebration' || !tree.exploded) return
+  tree.reassemble()
+  bloomPulse(1.4, 800)
+  showGiftToast('✨ 粒子重新汇聚成树')
+}
+explodeBtn.addEventListener('click', doExplode)
+gatherBtn.addEventListener('click', doGather)
+
+let themeIndex = 0
+function applyTheme(i) {
+  themeIndex = i % CONFIG.themes.length
+  const theme = CONFIG.themes[themeIndex]
+  tree.setTheme(theme.tint)
+  aurora.setColors(theme.aurora)
+  themeBtn.textContent = `🎨 ${theme.name}`
+  showGiftToast(`🎨 主题：${theme.name}`)
+}
+themeBtn.addEventListener('click', () => applyTheme(themeIndex + 1))
+
+rotateBtn.addEventListener('click', () => {
+  const on = !tree.autoRotate
+  tree.setAutoRotate(on)
+  rotateBtn.textContent = on ? '🔄 自动旋转' : '🔄 已暂停'
+  rotateBtn.classList.toggle('off', !on)
+})
 
 // ---------- 流星拖尾 ----------
 const TRAIL_N = 26
@@ -182,6 +232,16 @@ function endPointer(e) {
     && performance.now() - downTime < 450
   pointers.delete(e.pointerId)
   if (pointers.size === 0) dragStart = null
+  // 手势：快速上滑炸开（参考款的“上滑炸开”）
+  if (downPos && state === 'celebration') {
+    const dx = e.clientX - downPos.x
+    const dy = e.clientY - downPos.y
+    if (dy < -90 && Math.abs(dx) < 60 && performance.now() - downTime < 500) {
+      doExplode()
+      downPos = null
+      return
+    }
+  }
   // 彩蛋：成型后点击礼盒开礼物；点击天空空白处放烟花
   if (wasClick && state === 'celebration') {
     const ndc = new THREE.Vector2(
@@ -215,6 +275,12 @@ function endPointer(e) {
   downPos = null
 }
 canvas.addEventListener('pointerup', endPointer)
+// 手势：双击炸开 / 再双击汇聚（参考款的“双击炸开”）
+canvas.addEventListener('dblclick', () => {
+  if (state !== 'celebration') return
+  if (tree.exploded) doGather()
+  else doExplode()
+})
 canvas.addEventListener('pointercancel', (e) => {
   pointers.delete(e.pointerId)
   dragStart = null
@@ -261,6 +327,9 @@ function restartAnimation() {
   greetingEl.classList.remove('show')
   yearEl.classList.remove('show')
   dragHintEl.classList.remove('show')
+  actionBarEl.classList.remove('show')
+  bloomTarget = CONFIG.bloom.strength
+  bloomPulseUntil = 0
   trail.visible = false
   tree.meteor.visible = false
   introEl.classList.add('hidden')
@@ -295,6 +364,10 @@ function animate() {
   orbit.phi += (orbit.targetPhi - orbit.phi) * 0.08
   orbit.distance += (orbit.targetDistance - orbit.distance) * 0.08
   applyCamera()
+
+  // 绽放脉冲：Bloom 向目标强度平滑过渡，脉冲结束后回到默认
+  if (performance.now() > bloomPulseUntil) bloomTarget = CONFIG.bloom.strength
+  world.bloom.strength += (bloomTarget - world.bloom.strength) * 0.08
 
   // 状态机
   if (state === 'meteor') {
