@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="一棵电影级光影质感的 3D 动态粒子圣诞树：极光、飘雪、烟花与圣诞祝福。" />
+  <title>圣诞树 · Merry Christmas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Noto+Serif+SC:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene" aria-label="3D 粒子圣诞树"></canvas>
+
+    <!-- 年份：高潮节点由金色粒子汇聚显现，平时隐藏 -->
+    <div id="year-text" class="year-text" aria-hidden="true">2027</div>
+
+    <!-- 祝福：树成型后优雅渐显 -->
+    <div id="greeting" class="greeting" aria-hidden="true">
+      <div class="greeting-main">Merry Christmas</div>
+      <div id="greeting-sub" class="greeting-sub"></div>
+    </div>
+
+    <!-- 开场页：待机态 -->
+    <div id="intro" class="intro">
+      <div class="intro-card">
+        <div class="intro-star" aria-hidden="true">✦</div>
+        <p id="intro-text" class="intro-text">有一份圣诞祝福请查收</p>
+        <p id="intro-to" class="intro-to"></p>
+        <button id="start-btn" class="start-btn" type="button">点击开启</button>
+        <p class="intro-hint">戴上耳机体验更佳 · 点击开启后将播放音乐</p>
+      </div>
+    </div>
+
+    <!-- 轻量控制栏 -->
+    <div class="controls" role="group" aria-label="控制栏">
+      <button id="music-btn" class="ctrl-btn" type="button" title="音乐开关" aria-label="音乐开关">♪</button>
+      <button id="replay-btn" class="ctrl-btn" type="button" title="重新播放动画" aria-label="重新播放动画">↻</button>
+      <button id="fullscreen-btn" class="ctrl-btn" type="button" title="全屏切换" aria-label="全屏切换">⛶</button>
+    </div>
+
+    <div id="drag-hint" class="drag-hint" aria-hidden="true">拖动旋转 · 滚轮缩放 · 点击天空放烟花</div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
