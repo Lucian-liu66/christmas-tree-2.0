@@ -249,10 +249,10 @@ export function createTree(scene, isMobile, glowTex) {
       g.add(crystal)
     }
     const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glow, color: 0xffe9a8, transparent: true, opacity: 0.85,
+      map: glow, color: 0xffe9a8, transparent: true, opacity: 0.55,
       depthWrite: false, blending: THREE.AdditiveBlending
     }))
-    glowSprite.scale.setScalar(1.4)
+    glowSprite.scale.setScalar(1.0)
     g.add(glowSprite)
     return g
   }
@@ -312,6 +312,14 @@ export function createTree(scene, isMobile, glowTex) {
     content.scale.setScalar(0.001)
     content.visible = false
     giftGroup.add(content)
+    // 隐形大号点击区：树成型后会缓慢自转，礼盒位置一直在动，
+    // 只按盒子本身很难点中，所以用一个比盒子大一圈的隐形球来接点击
+    const hitArea = new THREE.Mesh(
+      new THREE.SphereGeometry(d.s * 1.6, 8, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    )
+    hitArea.position.y = d.s * 0.55
+    giftGroup.add(hitArea)
     const gift = {
       group: giftGroup, lidGroup, lid, lidRibbon, content,
       lidHomeY: d.s * 0.72, contentHomeY: d.s * 0.72 + 0.32,
