@@ -90,6 +90,28 @@ html, body {
 }
 .drag-hint.show { opacity: 1; }
 
+/* 互动操作栏：顶部中央胶囊按钮（树成型后出现） */
+.action-bar {
+  position: absolute; top: max(14px, 2.5vh); left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  display: flex; gap: 8px; z-index: 6;
+  opacity: 0; pointer-events: none;
+  transition: opacity 1s ease, transform 1s ease;
+}
+.action-bar.show { opacity: 1; transform: translateX(-50%); pointer-events: auto; }
+.action-btn {
+  appearance: none; cursor: pointer; white-space: nowrap;
+  border: 1px solid rgba(255, 225, 160, .35);
+  background: rgba(9, 16, 36, .5); color: #f2f7ff;
+  font-family: inherit; font-size: 13px; letter-spacing: .08em;
+  padding: 9px 14px; border-radius: 999px;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: background .2s ease, border-color .2s ease, opacity .2s ease;
+}
+.action-btn:hover { background: rgba(38, 66, 128, .55); }
+.action-btn.off { opacity: .55; }
+.action-btn:focus-visible { outline: 2px solid #8fbcff; outline-offset: 2px; }
+
 /* 礼盒打开后的提示：屏幕上方中央的毛玻璃小 pill */
 .gift-toast {
   position: absolute; left: 50%; top: 20%;
@@ -109,6 +131,8 @@ html, body {
   .intro-card { padding: 36px 26px 30px; border-radius: 24px; }
   .drag-hint { display: none; }
   .greeting-main { white-space: normal; }
+  .action-bar { gap: 6px; max-width: 94vw; }
+  .action-btn { font-size: 12px; padding: 8px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .intro, .greeting, .year-text { transition-duration: .3s; }
