@@ -25,6 +25,15 @@ export const CONFIG = {
     { name: '冰晶雪花', kind: 'crystal' }
   ],
 
+  // ---- 主题：参考款的四主题循环（银白 → 暖金 → 冰蓝 → 粉樱） ----
+  // tint 会乘到树身粒子 / 彩灯 / 星环上，aurora 是极光三色
+  themes: [
+    { name: '银白', tint: 0xffffff, aurora: ['#2effb0', '#3ad2ff', '#b07cff'] },
+    { name: '暖金', tint: 0xffd98c, aurora: ['#ffb347', '#ff8c42', '#ffd166'] },
+    { name: '冰蓝', tint: 0x9fd4ff, aurora: ['#3ad2ff', '#7cc4ff', '#b07cff'] },
+    { name: '粉樱', tint: 0xffb3d9, aurora: ['#ff8fb3', '#ff9ff3', '#d9a7ff'] }
+  ],
+
   colors: {
     background: 0x02040c,
     tree: {
