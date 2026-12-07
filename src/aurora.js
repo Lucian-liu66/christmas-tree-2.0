@@ -85,6 +85,12 @@ export function createAurora(scene) {
     setOpacity(v) {
       uniforms.uOpacity.value = v
     },
+    /** 换主题：更新极光三色 */
+    setColors(colors) {
+      colors.forEach((c, i) => {
+        if (uniforms.uColors.value[i]) uniforms.uColors.value[i].set(c)
+      })
+    },
     update(t) {
       uniforms.uTime.value = t
     }
