@@ -17,7 +17,14 @@ export const CONFIG = {
     year: '2026'
   },
 
-  // ---- 颜色：拒绝刺眼荧光，只用柔和的深空 / 香槟金 / 冰蓝 ----
+  // ---- 礼盒礼物：点击树底礼盒打开后出现 ----
+  gifts: [
+    { name: '金色星星', kind: 'star' },
+    { name: '迷你圣诞树', kind: 'tree' },
+    { name: '粉色爱心', kind: 'heart' },
+    { name: '冰晶雪花', kind: 'crystal' }
+  ],
+
   colors: {
     background: 0x02040c,
     tree: {
