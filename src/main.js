@@ -45,6 +45,18 @@ const musicBtn = document.getElementById('music-btn')
 const replayBtn = document.getElementById('replay-btn')
 const fullscreenBtn = document.getElementById('fullscreen-btn')
 const dragHintEl = document.getElementById('drag-hint')
+const giftToastEl = document.getElementById('gift-toast')
+let giftToastTimer = null
+function showGiftToast(text) {
+  if (!giftToastEl) return
+  giftToastEl.textContent = text
+  giftToastEl.classList.add('show')
+  if (giftToastTimer) window.clearTimeout(giftToastTimer)
+  giftToastTimer = window.setTimeout(() => giftToastEl.classList.remove('show'), 2600)
+}
+
+// 点击礼盒 / 天空的射线检测（复用一个 Raycaster）
+const raycaster = new THREE.Raycaster()
 
 introTextEl.textContent = CONFIG.text.intro
 startBtn.textContent = CONFIG.text.startButton
@@ -170,12 +182,28 @@ function endPointer(e) {
     && performance.now() - downTime < 450
   pointers.delete(e.pointerId)
   if (pointers.size === 0) dragStart = null
-  // 彩蛋：成型后点击天空空白处放烟花
+  // 彩蛋：成型后点击礼盒开礼物；点击天空空白处放烟花
   if (wasClick && state === 'celebration') {
     const ndc = new THREE.Vector2(
       (e.clientX / window.innerWidth) * 2 - 1,
       -(e.clientY / window.innerHeight) * 2 + 1
     )
+    // 先看有没有点中礼盒
+    raycaster.setFromCamera(ndc, camera)
+    const hits = raycaster.intersectObjects(tree.giftMeshes, true)
+    if (hits.length > 0) {
+      let obj = hits[0].object
+      while (obj && !obj.userData.gift) obj = obj.parent
+      const gift = obj ? obj.userData.gift : null
+      if (gift) {
+        const wasOpened = tree.openGift(gift)
+        audio.giftChime()
+        fireworks.burstAt(hits[0].point.x, hits[0].point.y + 0.4, hits[0].point.z)
+        showGiftToast(wasOpened ? `再看一次 · ${gift.name}` : `打开礼盒 · 得到${gift.name}`)
+        downPos = null
+        return
+      }
+    }
     const ray = new THREE.Raycaster()
     ray.setFromCamera(ndc, camera)
     const point = ray.ray.at(16, new THREE.Vector3())
