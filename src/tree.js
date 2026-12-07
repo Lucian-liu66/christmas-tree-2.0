@@ -25,6 +25,7 @@ export function createTree(scene, isMobile, glowTex) {
   const aColor = new Float32Array(treeCount * 3)
   const aPhase = new Float32Array(treeCount)
   const aHeight = new Float32Array(treeCount)
+  const aBurst = new Float32Array(treeCount * 3) // 炸开方向：每个粒子随机一个散开方向
   const palette = [
     new THREE.Color(CONFIG.colors.tree.silver),
     new THREE.Color(CONFIG.colors.tree.ice),
@@ -54,10 +55,17 @@ export function createTree(scene, isMobile, glowTex) {
     aSize[i] = 0.09 + rnd() * 0.22
     aPhase[i] = rnd() * Math.PI * 2
     aHeight[i] = h
+    // 随机散开方向（球面均匀）
+    const bt = rnd() * Math.PI * 2
+    const bp = Math.acos(2 * rnd() - 1)
+    aBurst[i * 3] = Math.sin(bp) * Math.cos(bt)
+    aBurst[i * 3 + 1] = Math.cos(bp) * 0.7 + 0.3
+    aBurst[i * 3 + 2] = Math.sin(bp) * Math.sin(bt)
   }
   const treeGeo = new THREE.BufferGeometry()
   treeGeo.setAttribute('position', new THREE.BufferAttribute(target, 3))
   treeGeo.setAttribute('aStart', new THREE.BufferAttribute(start, 3))
+  treeGeo.setAttribute('aBurst', new THREE.BufferAttribute(aBurst, 3))
   treeGeo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1))
   treeGeo.setAttribute('aColor', new THREE.BufferAttribute(aColor, 3))
   treeGeo.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1))
@@ -66,6 +74,8 @@ export function createTree(scene, isMobile, glowTex) {
   const treeUniforms = {
     uTime: { value: 0 },
     uProgress: { value: 0 },
+    uExplode: { value: 0 }, // 0 = 聚成树形，1 = 完全炸散
+    uTint: { value: new THREE.Color(0xffffff) }, // 主题色：乘到树身粒子上
     uMap: { value: glowTex },
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
   }
@@ -76,12 +86,15 @@ export function createTree(scene, isMobile, glowTex) {
     blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */ `
       attribute vec3 aStart;
+      attribute vec3 aBurst;
       attribute float aSize;
       attribute vec3 aColor;
       attribute float aPhase;
       attribute float aHeight;
       uniform float uTime;
       uniform float uProgress;
+      uniform float uExplode;
+      uniform vec3 uTint;
       uniform float uPixelRatio;
       varying vec3 vColor;
       varying float vAlpha;
@@ -93,10 +106,12 @@ export function createTree(scene, isMobile, glowTex) {
         float ang = (1.0 - p) * 4.0;
         float c = cos(ang), s = sin(ang);
         pos.xz = mat2(c, -s, s, c) * pos.xz;
+        // 炸开：沿各自的随机方向散开，越高散得越远
+        pos += aBurst * uExplode * (2.0 + aHeight * 3.5);
         // 到位后的呼吸闪烁
         float tw = 0.65 + 0.35 * sin(uTime * 2.0 + aPhase);
-        vColor = aColor * (0.75 + 0.45 * tw);
-        vAlpha = 0.25 + 0.75 * p;
+        vColor = aColor * uTint * (0.75 + 0.45 * tw);
+        vAlpha = (0.25 + 0.75 * p) * (1.0 - uExplode * 0.45);
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
         gl_PointSize = aSize * uPixelRatio * (0.8 + 0.35 * tw) * (240.0 / max(1.0, -mv.z));
         gl_Position = projectionMatrix * mv;
@@ -414,6 +429,21 @@ export function createTree(scene, isMobile, glowTex) {
   scene.add(meteor)
 
   let growth = 0
+  let explode = 0 // 当前炸散进度 0–1
+  let explodeTarget = 0
+  let autoRotate = true
+
+  function applyExplodeVisuals() {
+    treeUniforms.uExplode.value = explode
+    const k = 1 - explode
+    garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.95) * k
+    lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.95) * k
+    const sp = smoothstep(0.92, 1.0, growth)
+    starGroup.scale.setScalar(Math.max(0.001, sp * (1 - explode * 0.9)))
+    starLight.intensity = sp * 22 * k
+    coreLight.intensity = growth * 14 * (1 - explode * 0.7)
+    gifts.visible = growth > 0.85 && explode < 0.5
+  }
 
   return {
     group,
@@ -423,6 +453,22 @@ export function createTree(scene, isMobile, glowTex) {
     giftMeshes,
     openGift,
     resetGifts,
+    get exploded() { return explodeTarget > 0.5 },
+    /** 粒子炸散 */
+    explode() { explodeTarget = 1 },
+    /** 粒子重新汇聚成树 */
+    reassemble() { explodeTarget = 0 },
+    toggleExplode() { explodeTarget = explodeTarget > 0.5 ? 0 : 1 },
+    /** 主题色：树身粒子色调 + 彩灯 / 灯带 / 星环 */
+    setTheme(tintHex) {
+      const tint = new THREE.Color(tintHex)
+      treeUniforms.uTint.value.copy(tint)
+      garlandMat.color.copy(tint)
+      lightMat.color.copy(tint)
+      ringMat.color.copy(tint)
+    },
+    setAutoRotate(v) { autoRotate = !!v },
+    get autoRotate() { return autoRotate },
     treeHeight: TREE_H,
     get growth() {
       return growth
@@ -443,9 +489,18 @@ export function createTree(scene, isMobile, glowTex) {
       this.setGrowth(0)
       group.rotation.y = 0
       resetGifts()
+      explode = 0
+      explodeTarget = 0
+      treeUniforms.uExplode.value = 0
     },
     update(t, dt) {
       treeUniforms.uTime.value = t
+      // 炸散 / 汇聚动画：向目标值平滑过渡
+      if (Math.abs(explodeTarget - explode) > 0.001) {
+        explode += (explodeTarget - explode) * Math.min(1, dt * 2.4)
+        if (Math.abs(explodeTarget - explode) < 0.01) explode = explodeTarget
+        applyExplodeVisuals()
+      }
       // 礼盒开盖动画：盖子掀起 + 礼物弹出来，之后礼物轻轻上下浮动、缓慢自转
       for (const gift of giftList) {
         if (!gift.opened) continue
@@ -465,8 +520,8 @@ export function createTree(scene, isMobile, glowTex) {
       // 星环缓慢旋转 + 呼吸
       ringGroup.rotation.y = t * 0.045
       ringMat.opacity = 0.82 + 0.14 * Math.sin(t * 0.9)
-      // 成型后整棵树缓慢自转
-      if (growth >= 1) {
+      // 成型后整棵树缓慢自转（可由自动旋转开关关掉）
+      if (growth >= 1 && autoRotate) {
         group.rotation.y += dt * 0.12
         starGroup.rotation.y = t * 0.6
         starGlow.material.opacity = 0.75 + 0.2 * Math.sin(t * 2.4)
