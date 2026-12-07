@@ -14,7 +14,7 @@ export const CONFIG = {
     // to / from 为空时不显示副标题；有值时显示为 “To 小明 · From 阿华”
     to: '',
     from: '',
-    year: '2027'
+    year: '2026'
   },
 
   // ---- 颜色：拒绝刺眼荧光，只用柔和的深空 / 香槟金 / 冰蓝 ----
@@ -73,7 +73,7 @@ export const CONFIG = {
   },
 
   // ---- 音频 ----
-  // musicUrl 留空时使用 Web Audio 合成的八音盒 / 风铃旋律（Jingle Bells）作为兜底。
+  // musicUrl 留空时使用 Web Audio 合成的八音盒 / 风铃旋律（Last Christmas）作为兜底。
   // 想换成自己的音乐：把 .mp3 放到 public/（例如 public/music.mp3），
   // 然后把下面改成 musicUrl: './music.mp3' 即可；注意仍需在“点击开启”后播放。
   audio: {
