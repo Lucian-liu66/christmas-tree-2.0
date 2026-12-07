@@ -1,0 +1,324 @@
+// ============================================================
+// main.js —— 入口与动画状态机
+// 状态：idle（待机）→ meteor（光球汇聚 0–3s）→ growing（螺旋生长 3–7s）
+//      → celebration（祝福 + 烟花循环，7s 以后）
+// 视角：拖拽旋转（带阻尼惯性，限制俯仰）+ 滚轮 / 双指缩放
+// 彩蛋：成型后点击天空空白处，在该位置放一朵烟花
+// ============================================================
+import * as THREE from 'three'
+import { CONFIG, applyUrlParams, greetingSub } from './config.js'
+import { createScene } from './scene.js'
+import { createAurora } from './aurora.js'
+import { createTree } from './tree.js'
+import { createSnow } from './snow.js'
+import { Fireworks } from './fireworks.js'
+import { AudioEngine } from './audio.js'
+import { makeGlowTexture, clamp } from './particles.js'
+
+applyUrlParams(CONFIG)
+
+const isMobile = window.innerWidth < 768 || (('ontouchstart' in window) && window.innerHeight > window.innerWidth)
+const canvas = document.getElementById('scene')
+const glowTex = makeGlowTexture()
+
+// ---------- 场景 ----------
+const world = createScene(canvas, isMobile)
+const { scene, camera, composer } = world
+const aurora = createAurora(scene)
+const tree = createTree(scene, isMobile, glowTex)
+const snow = createSnow(scene, isMobile)
+const audio = new AudioEngine()
+const fireworks = new Fireworks(scene, glowTex, () => audio.fireworkPop())
+
+// 暖色环境光：让礼盒等 MeshBasic 之外的材质也有层次（目前主要用 Basic/Points）
+scene.add(new THREE.AmbientLight(0x334466, 0.6))
+
+// ---------- DOM ----------
+const introEl = document.getElementById('intro')
+const introTextEl = document.getElementById('intro-text')
+const introToEl = document.getElementById('intro-to')
+const startBtn = document.getElementById('start-btn')
+const greetingEl = document.getElementById('greeting')
+const greetingSubEl = document.getElementById('greeting-sub')
+const yearEl = document.getElementById('year-text')
+const musicBtn = document.getElementById('music-btn')
+const replayBtn = document.getElementById('replay-btn')
+const fullscreenBtn = document.getElementById('fullscreen-btn')
+const dragHintEl = document.getElementById('drag-hint')
+
+introTextEl.textContent = CONFIG.text.intro
+startBtn.textContent = CONFIG.text.startButton
+yearEl.textContent = CONFIG.text.year
+if (CONFIG.text.to) introToEl.textContent = `To ${CONFIG.text.to}`
+greetingSubEl.textContent = greetingSub(CONFIG)
+
+// ---------- 状态机 ----------
+let state = 'idle' // idle | meteor | growing | celebration
+let stateStart = 0 // 当前阶段开始的 performance.now()/1000
+let elapsed = 0
+
+function setState(next) {
+  state = next
+  stateStart = performance.now() / 1000
+}
+
+function showCelebrationUI() {
+  greetingEl.classList.add('show')
+  dragHintEl.classList.add('show')
+}
+
+// ---------- 流星拖尾 ----------
+const TRAIL_N = 26
+const trailPos = new Float32Array(TRAIL_N * 3)
+const trailGeo = new THREE.BufferGeometry()
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3))
+const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
+  color: 0xffd98c, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending
+}))
+trail.frustumCulled = false
+trail.visible = false
+scene.add(trail)
+const trailHistory = []
+
+function updateMeteor(p) {
+  // p: 0–1，光球沿金色星环螺旋滑行并冲向中心
+  const turns = 2.2
+  const angle = p * turns * Math.PI * 2
+  const radius = 6.4 * (1 - p) + 0.15
+  const x = Math.cos(angle) * radius
+  const z = Math.sin(angle) * radius
+  const y = 0.35 + Math.sin(p * Math.PI) * 0.5
+  tree.meteor.position.set(x, y, z)
+  tree.meteor.visible = true
+  trail.visible = true
+  trailHistory.unshift(new THREE.Vector3(x, y, z))
+  if (trailHistory.length > TRAIL_N) trailHistory.pop()
+  for (let i = 0; i < TRAIL_N; i++) {
+    const v = trailHistory[Math.min(i, trailHistory.length - 1)] || new THREE.Vector3(x, y, z)
+    trailPos[i * 3] = v.x
+    trailPos[i * 3 + 1] = v.y
+    trailPos[i * 3 + 2] = v.z
+  }
+  trailGeo.attributes.position.needsUpdate = true
+}
+
+// ---------- 视角控制（拖拽旋转 + 阻尼 + 滚轮/双指缩放） ----------
+const orbit = {
+  theta: 0, phi: 1.18,
+  targetTheta: 0, targetPhi: 1.18,
+  distance: isMobile ? CONFIG.camera.distanceMobile : CONFIG.camera.distance,
+  targetDistance: isMobile ? CONFIG.camera.distanceMobile : CONFIG.camera.distance,
+  center: new THREE.Vector3(0, 3.6, 0)
+}
+const pointers = new Map()
+let dragStart = null
+let pinchStart = 0
+let downPos = null
+let downTime = 0
+
+function applyCamera() {
+  const sp = Math.sin(orbit.phi)
+  camera.position.set(
+    orbit.center.x + orbit.distance * sp * Math.sin(orbit.theta),
+    orbit.center.y + orbit.distance * Math.cos(orbit.phi),
+    orbit.center.z + orbit.distance * sp * Math.cos(orbit.theta)
+  )
+  camera.lookAt(orbit.center)
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId)
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pointers.size === 1) {
+    dragStart = { x: e.clientX, y: e.clientY, theta: orbit.targetTheta, phi: orbit.targetPhi }
+    downPos = { x: e.clientX, y: e.clientY }
+    downTime = performance.now()
+  } else if (pointers.size === 2) {
+    const pts = [...pointers.values()]
+    pinchStart = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
+    dragStart = null
+  }
+})
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) return
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pointers.size === 1 && dragStart) {
+    const dx = e.clientX - dragStart.x
+    const dy = e.clientY - dragStart.y
+    orbit.targetTheta = dragStart.theta - dx * 0.005
+    orbit.targetPhi = clamp(
+      dragStart.phi - dy * 0.004,
+      CONFIG.camera.minPolar, CONFIG.camera.maxPolar
+    )
+  } else if (pointers.size === 2) {
+    const pts = [...pointers.values()]
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
+    if (pinchStart > 0 && dist > 0) {
+      orbit.targetDistance = clamp(
+        orbit.targetDistance * (pinchStart / dist),
+        CONFIG.camera.minDistance, CONFIG.camera.maxDistance
+      )
+      pinchStart = dist
+    }
+  }
+})
+
+function endPointer(e) {
+  const wasClick = downPos
+    && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 7
+    && performance.now() - downTime < 450
+  pointers.delete(e.pointerId)
+  if (pointers.size === 0) dragStart = null
+  // 彩蛋：成型后点击天空空白处放烟花
+  if (wasClick && state === 'celebration') {
+    const ndc = new THREE.Vector2(
+      (e.clientX / window.innerWidth) * 2 - 1,
+      -(e.clientY / window.innerHeight) * 2 + 1
+    )
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(ndc, camera)
+    const point = ray.ray.at(16, new THREE.Vector3())
+    point.y = clamp(point.y, 5, 15)
+    point.x = clamp(point.x, -13, 13)
+    fireworks.burstAt(point.x, point.y, point.z)
+    audio.fireworkPop()
+  }
+  downPos = null
+}
+canvas.addEventListener('pointerup', endPointer)
+canvas.addEventListener('pointercancel', (e) => {
+  pointers.delete(e.pointerId)
+  dragStart = null
+  downPos = null
+})
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault()
+  orbit.targetDistance = clamp(
+    orbit.targetDistance * (1 + Math.sign(e.deltaY) * 0.08),
+    CONFIG.camera.minDistance, CONFIG.camera.maxDistance
+  )
+}, { passive: false })
+
+// ---------- 交互：开启 / 音乐 / 重播 / 全屏 ----------
+function startShow() {
+  if (state !== 'idle') return
+  audio.chime()
+  audio.startMusic()
+  musicBtn.classList.remove('off')
+  introEl.classList.add('hidden')
+  setState('meteor')
+  trailHistory.length = 0
+}
+
+startBtn.addEventListener('click', startShow)
+
+musicBtn.addEventListener('click', () => {
+  if (!audio.ctx) {
+    // 尚未开启过：先创建音频再播放（仍需用户手势，按钮点击即是手势）
+    audio.startMusic()
+    musicBtn.classList.remove('off')
+    return
+  }
+  const on = audio.toggleMusic()
+  musicBtn.classList.toggle('off', !on)
+})
+
+function restartAnimation() {
+  greetingShown = false
+  yearShown = false
+  tree.reset()
+  fireworks.reset()
+  aurora.setOpacity(0)
+  greetingEl.classList.remove('show')
+  yearEl.classList.remove('show')
+  dragHintEl.classList.remove('show')
+  trail.visible = false
+  tree.meteor.visible = false
+  introEl.classList.add('hidden')
+  if (!audio.enabled) {
+    audio.startMusic()
+    musicBtn.classList.remove('off')
+  }
+  setState('meteor')
+  trailHistory.length = 0
+}
+replayBtn.addEventListener('click', restartAnimation)
+
+fullscreenBtn.addEventListener('click', () => {
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else void document.documentElement.requestFullscreen().catch(() => {})
+})
+
+// ---------- 主循环 ----------
+const clock = new THREE.Clock()
+let greetingShown = false
+let yearShown = false
+
+function animate() {
+  requestAnimationFrame(animate)
+  const dt = Math.min(clock.getDelta(), 0.05)
+  const t = clock.elapsedTime
+  const now = performance.now() / 1000
+  elapsed = now - stateStart
+
+  // 视角阻尼
+  orbit.theta += (orbit.targetTheta - orbit.theta) * 0.08
+  orbit.phi += (orbit.targetPhi - orbit.phi) * 0.08
+  orbit.distance += (orbit.targetDistance - orbit.distance) * 0.08
+  applyCamera()
+
+  // 状态机
+  if (state === 'meteor') {
+    const p = clamp(elapsed / CONFIG.timeline.meteorDuration, 0, 1)
+    aurora.setOpacity(p * 0.9)
+    updateMeteor(p)
+    if (p >= 1) {
+      tree.meteor.visible = false
+      trail.visible = false
+      // 光球抵达中心：微型爆发
+      fireworks.burstAt(0, 0.8, 0)
+      setState('growing')
+    }
+  } else if (state === 'growing') {
+    aurora.setOpacity(0.9 + 0.1 * Math.sin(t * 0.3))
+    const p = clamp(elapsed / CONFIG.timeline.growDuration, 0, 1)
+    tree.setGrowth(p)
+    if (p >= 1) {
+      setState('celebration')
+      // 庆祝开始：立即放两朵烟花暖场
+      fireworks.autoLaunch()
+      window.setTimeout(() => fireworks.autoLaunch(), 700)
+    }
+  } else if (state === 'celebration') {
+    aurora.setOpacity(1)
+    // 以总时长计时：祝福在 7.2s、年份在 11s 左右出现
+    const total = CONFIG.timeline.meteorDuration + CONFIG.timeline.growDuration + elapsed
+    if (!greetingShown && total >= CONFIG.timeline.greetingDelay) {
+      greetingShown = true
+      showCelebrationUI()
+    }
+    if (!yearShown && total >= CONFIG.timeline.yearDelay) {
+      yearShown = true
+      yearEl.classList.add('show')
+    }
+  }
+
+  world.update(t)
+  aurora.update(t)
+  tree.update(t, dt)
+  snow.update(t)
+  fireworks.update(dt, t, state === 'celebration')
+
+  composer.render()
+}
+
+applyCamera()
+animate()
+
+// 导出少量状态供调试（不影响正常使用）
+window.__christmasTree = {
+  get state() { return state },
+  restart: restartAnimation,
+  config: CONFIG
+}
