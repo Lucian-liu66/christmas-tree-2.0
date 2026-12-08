@@ -1,7 +1,8 @@
 // ============================================================
 // main.js —— 入口与动画状态机
-// 状态：idle（待机）→ meteor（金色光轨 0–2.5s）→ starForm（五角星在中央画出来）
-//      → starRise（星升到树顶）→ growing（树慢慢汇聚 5.5s）→ celebration（祝福 + 烟花）
+// 状态：idle（待机）→ starForm（五角星最先在中央画出来）→ starHold（星稍作停留）
+//      → starRise（星升到树顶）→ growing（树慢慢汇聚 5.5s，金色光轨绕地环滑行陪衬）
+//      → celebration（祝福 + 烟花循环）
 // 视角：拖拽旋转（带阻尼惯性，限制俯仰）+ 滚轮 / 双指缩放
 // 彩蛋：成型后点击天空空白处，在该位置放一朵烟花
 // ============================================================
@@ -70,9 +71,10 @@ if (CONFIG.text.to) introToEl.textContent = `To ${CONFIG.text.to}`
 greetingSubEl.textContent = greetingSub(CONFIG)
 
 // ---------- 状态机 ----------
-let state = 'idle' // idle | meteor | starForm | starRise | growing | celebration
+let state = 'idle' // idle | starForm | starHold | starRise | growing | celebration
 let stateStart = 0 // 当前阶段开始的 performance.now()/1000
 let elapsed = 0
+let meteorBurst = false // 树生长时金色光轨只爆发一次
 
 function setState(next) {
   state = next
@@ -301,7 +303,10 @@ function startShow() {
   audio.startMusic()
   musicBtn.classList.remove('off')
   introEl.classList.add('hidden')
-  setState('meteor')
+  meteorBurst = false
+  tree.meteor.visible = false
+  trail.visible = false
+  setState('starForm')
   trailHistory.length = 0
 }
 
@@ -330,6 +335,7 @@ function restartAnimation() {
   actionBarEl.classList.remove('show')
   bloomTarget = CONFIG.bloom.strength
   bloomPulseUntil = 0
+  meteorBurst = false
   trail.visible = false
   tree.meteor.visible = false
   introEl.classList.add('hidden')
@@ -337,7 +343,7 @@ function restartAnimation() {
     audio.startMusic()
     musicBtn.classList.remove('off')
   }
-  setState('meteor')
+  setState('starForm')
   trailHistory.length = 0
 }
 replayBtn.addEventListener('click', restartAnimation)
@@ -369,27 +375,25 @@ function animate() {
   if (performance.now() > bloomPulseUntil) bloomTarget = CONFIG.bloom.strength
   world.bloom.strength += (bloomTarget - world.bloom.strength) * 0.08
 
-  // 状态机（开场照视频：金色光轨 → 星在中央画出来 → 星升到顶 → 树慢慢汇聚）
-  if (state === 'meteor') {
-    const p = clamp(elapsed / CONFIG.timeline.meteorDuration, 0, 1)
-    aurora.setOpacity(p * 0.9)
-    updateMeteor(p)
-    // 金色光轨螺旋滑行时，地面星环由淡入亮；星还不画，等光轨走完再画
-    tree.setRingProgress(0.12 + 0.88 * p)
-    if (p >= 1) {
-      tree.meteor.visible = false
-      trail.visible = false
-      // 光球抵达中心：微型爆发
-      fireworks.burstAt(0, 0.8, 0)
-      setState('starForm')
-    }
-  } else if (state === 'starForm') {
+  // 状态机（开场：五角星最先出现 → 稍作停留 → 星升到顶 → 树慢慢汇聚）
+  if (state === 'starForm') {
     aurora.setOpacity(0.9)
-    // 五角星在画面中央画出来（视频 0:02 的样子：大星先在中间成形）
+    // 五角星最先出现：在画面中央画出来，同时地面星环由淡入亮
     const p = clamp(elapsed / CONFIG.timeline.starFormDuration, 0, 1)
     tree.setStarProgress(p)
     tree.setStarRise(0)
-    if (p >= 1) setState('starRise')
+    tree.setRingProgress(0.12 + 0.88 * p)
+    if (p >= 1) setState('starHold')
+  } else if (state === 'starHold') {
+    aurora.setOpacity(0.9)
+    // 星画好后在中央稍作停留、轻轻呼吸，再升上去
+    tree.setStarProgress(1)
+    tree.setStarRise(0)
+    tree.setStarPulse(1 + 0.06 * Math.sin(elapsed * Math.PI * 2))
+    if (elapsed >= CONFIG.timeline.starHoldDuration) {
+      tree.setStarPulse(1)
+      setState('starRise')
+    }
   } else if (state === 'starRise') {
     aurora.setOpacity(0.9)
     // 星以合适的速度升到树顶
@@ -400,6 +404,18 @@ function animate() {
   } else if (state === 'growing') {
     aurora.setOpacity(0.9 + 0.1 * Math.sin(t * 0.3))
     tree.setStarRise(1) // 星留在树顶
+    tree.setStarPulse(1)
+    // 金色光轨改在树生长时绕地环滑行，陪衬汇聚
+    if (!meteorBurst) {
+      const mp = clamp(elapsed / CONFIG.timeline.meteorDuration, 0, 1)
+      updateMeteor(mp)
+      if (mp >= 1) {
+        meteorBurst = true
+        tree.meteor.visible = false
+        trail.visible = false
+        fireworks.burstAt(0, 0.8, 0)
+      }
+    }
     const p = clamp(elapsed / CONFIG.timeline.growDuration, 0, 1)
     tree.setGrowth(p)
     if (p >= 1) {
@@ -413,7 +429,7 @@ function animate() {
     // 树叶固定绿色，不再循环变色：变色会让整棵树在紫—蓝—绿之间漂移，
     // 像“一坨颜色”而不是真松树；视频的变色是粒子特效，真树叶是绿的。
     // 以总时长计时：祝福在开场结束后不久、年份在高潮后数秒出现
-    const total = CONFIG.timeline.meteorDuration + CONFIG.timeline.starFormDuration
+    const total = CONFIG.timeline.starFormDuration + CONFIG.timeline.starHoldDuration
       + CONFIG.timeline.starRiseDuration + CONFIG.timeline.growDuration + elapsed
     if (!greetingShown && total >= CONFIG.timeline.greetingDelay) {
       greetingShown = true
