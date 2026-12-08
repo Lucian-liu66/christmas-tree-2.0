@@ -6,7 +6,7 @@
 // ============================================================
 import * as THREE from 'three'
 import { CONFIG } from './config.js'
-import { makeGlowTexture, makeDotTexture, makeLeafTexture, makeRand, clamp, smoothstep } from './particles.js'
+import { makeGlowTexture, makeDotTexture, makeLeafTexture, makeStarTexture, makeRand, clamp, smoothstep } from './particles.js'
 
 const TREE_H = 7.6
 const TREE_R = 2.7
@@ -15,7 +15,7 @@ const TIERS = 9 // 松针分层：9 层枝叶，每层边缘下垂，轮廓呈�
 /** 该高度处的树冠半径：光滑圆锥 × 阶梯起伏（每层边缘略宽、层间略收） */
 function radiusAt(h) {
   const base = (1 - h) * TREE_R
-  const scallop = 1 + 0.18 * Math.sin(h * Math.PI * TIERS)
+  const scallop = 1 + 0.15 * Math.sin(h * Math.PI * TIERS)
   return Math.max(0.05, base * scallop)
 }
 
@@ -44,7 +44,10 @@ export function createTree(scene, isMobile, glowTex) {
   const goldTip = new THREE.Color(CONFIG.colors.foliageGold)
   const frostTip = new THREE.Color(CONFIG.colors.foliageFrost)
   for (let i = 0; i < treeCount; i++) {
-    const h = Math.pow(rnd(), 0.7) // 高度 0=底部 1=树顶，底部更密（下半部加厚，不透黑底）
+    // 高度按表面积均匀取样：h = 1 - sqrt(U)，密度 ∝ (1-h) ∝ 树冠半径，
+    // 这样单位面积上的针叶数上下一致；之前用 pow(rnd, 0.7)，顶部单位面积
+    // 的针叶是底部的 20 多倍，上下分布极不均匀，看着很突兀。
+    const h = 1 - Math.sqrt(rnd())
     const rMax = radiusAt(h)
     const kind = rnd()
     let r, a
@@ -64,8 +67,8 @@ export function createTree(scene, isMobile, glowTex) {
     }
     const x = Math.cos(a) * r
     const z = Math.sin(a) * r
-    // 枝叶边缘下垂：越靠外越低（加深下垂，层与层之间看得出分界）
-    const droop = Math.pow(r / Math.max(0.05, rMax), 2) * 0.38
+    // 枝叶边缘下垂：越靠外越低（层与层之间看得出分界，但别太陡，免得断层感突兀）
+    const droop = Math.pow(r / Math.max(0.05, rMax), 2) * 0.30
     const y = 0.15 + h * TREE_H - droop
     target[i * 3] = x
     target[i * 3 + 1] = y
@@ -75,14 +78,14 @@ export function createTree(scene, isMobile, glowTex) {
     start[i * 3 + 1] = 0.1 + rnd() * 0.3
     start[i * 3 + 2] = (rnd() - 0.5) * 0.6
     const pick = rnd()
-    const col = pick < 0.93
+    const col = pick < 0.96
       ? foliagePalette[Math.floor(rnd() * foliagePalette.length)]
-      : pick < 0.97 ? goldTip : frostTip // 金色针尖 4%、霜点 3%：再多就是满树杂色点
+      : pick < 0.98 ? goldTip : frostTip // 金色针尖 2%、霜点 2%：再多就是满树金色碎点
     const shade = 0.65 + rnd() * 0.6 // 同色深浅变化拉大：暗绿打底、亮绿针尖，表面不再平板一块
     aColor[i * 3] = col.r * shade
     aColor[i * 3 + 1] = col.g * shade
     aColor[i * 3 + 2] = col.b * shade
-    aSize[i] = 0.10 + rnd() * 0.14 // 针叶再放大一点（3.5–9 像素）：之前仍偏小偏碎，看不到带尖的叶形
+    aSize[i] = 0.09 + rnd() * 0.11 // 针叶大小收一收：之前最大最小差太多，显得碎
     aPhase[i] = rnd() * Math.PI * 2
     aHeight[i] = h
     aRot[i] = rnd() * Math.PI * 2
@@ -192,17 +195,19 @@ export function createTree(scene, isMobile, glowTex) {
   // （树干保留：它在树身内部下方，透过底部针叶缝隙隐约可见。）
 
   // ---------- 树干：深棕色圆柱 + 底座 ----------
-  // 之前为了“看得见”一再加粗，结果放大看像个光滑棕色锥体，还挡住底部祝福文字；
-  // 改回细一点的树干（真松树的干本来就细），只露一小段
+  // 炸开后树干不能留在原地：那会像个光秃秃的树桩，特别突兀；
+  // 所以树干材质做成可淡出的，炸开时跟着针叶一起消失，汇聚时再回来。
+  const trunkMat = new THREE.MeshBasicMaterial({ color: 0x8a5a2b, transparent: true })
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.22, 0.32, 1.2, 12),
-    new THREE.MeshBasicMaterial({ color: 0x8a5a2b })
+    trunkMat
   )
   trunk.position.y = 0.6
   group.add(trunk)
+  const trunkBaseMat = new THREE.MeshBasicMaterial({ color: 0x4a2c14, transparent: true })
   const trunkBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.45, 0.5, 0.14, 16),
-    new THREE.MeshBasicMaterial({ color: 0x4a2c14 })
+    new THREE.CylinderGeometry(0.36, 0.4, 0.14, 16),
+    trunkBaseMat
   )
   trunkBase.position.y = 0.07
   group.add(trunkBase)
@@ -228,12 +233,35 @@ export function createTree(scene, isMobile, glowTex) {
   garlandGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3))
   garlandGeo.setAttribute('color', new THREE.BufferAttribute(gCol, 3))
   const garlandMat = new THREE.PointsMaterial({
-    size: 0.09, map: dotTex, vertexColors: true, transparent: true,
+    size: 0.13, map: dotTex, vertexColors: true, transparent: true,
     opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
   })
   const garland = new THREE.Points(garlandGeo, garlandMat)
   garland.frustumCulled = false
   group.add(garland)
+
+  // ---------- 灯带上的金色五角星：沿螺旋每隔一段挂一颗，闪烁发光 ----------
+  // 用户要彩带更炫亮、上面多一些金色五角星：星星用四角星芒贴片 + 加色混合，
+  // 大小不一、各自闪烁，亮度跟着灯带一起淡入 / 炸开时一起消失
+  const garlandStarMat = new THREE.SpriteMaterial({
+    map: makeStarTexture(), color: 0xffd166, transparent: true, opacity: 0,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  })
+  const garlandStars = []
+  const garlandStarCount = CONFIG.particles.garlandStars
+  for (let i = 0; i < garlandStarCount; i++) {
+    const s = (i + 0.5) / garlandStarCount
+    const r = radiusAt(s) + 0.12
+    const a = s * TURNS * Math.PI * 2
+    const spr = new THREE.Sprite(garlandStarMat)
+    spr.position.set(Math.cos(a) * r, 0.2 + s * TREE_H, Math.sin(a) * r)
+    const base = 0.26 + rnd() * 0.14
+    spr.scale.setScalar(base)
+    spr.userData.phase = rnd() * Math.PI * 2
+    spr.userData.base = base
+    group.add(spr)
+    garlandStars.push(spr)
+  }
 
   // ---------- 多色呼吸彩灯 ----------
   const lightCount = CONFIG.particles.lights
@@ -558,6 +586,11 @@ export function createTree(scene, isMobile, glowTex) {
     starGroup.scale.setScalar(Math.max(0.001, starP * (1 - explode * 0.9)))
     starLight.intensity = starP * 10 * k
     coreLight.intensity = growth * 8 * (1 - explode * 0.7)
+    // 炸开时树干和底座跟着消失，不然原地剩个光秃秃的树桩
+    trunkMat.opacity = k
+    trunkBaseMat.opacity = k
+    trunk.visible = trunkBase.visible = explode < 0.98
+    garlandStarMat.opacity = garlandMat.opacity
     gifts.visible = growth > 0.85 && explode < 0.5
     for (const m of ornamentMats) m.opacity = ornamentT * k
   }
@@ -606,6 +639,7 @@ export function createTree(scene, isMobile, glowTex) {
       growth = clamp(p, 0, 1)
       treeUniforms.uProgress.value = growth
       garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85)
+      garlandStarMat.opacity = garlandMat.opacity
       lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85)
       coreLight.intensity = growth * 8
       gifts.visible = growth > 0.85
@@ -618,6 +652,12 @@ export function createTree(scene, isMobile, glowTex) {
       explodeTarget = 0
       treeUniforms.uExplode.value = 0
       treeUniforms.uHue.value = 0
+      // 树干和底座恢复可见（炸开时淡出过，重播时要回来）
+      trunkMat.opacity = 1
+      trunkBaseMat.opacity = 1
+      trunk.visible = true
+      trunkBase.visible = true
+      garlandStarMat.opacity = 0
       starP = 0
       ringP = 0.12
       ornamentT = 0
@@ -662,9 +702,12 @@ export function createTree(scene, isMobile, glowTex) {
         group.rotation.y += dt * 0.12
         starGroup.rotation.y = t * 0.6
       }
-      // 彩灯呼吸
+      // 彩灯呼吸 + 灯带金星闪烁（每颗星大小微微起伏）
       if (lightMat.opacity > 0) {
         lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85) * (0.75 + 0.25 * Math.sin(t * 2.2)) * (1 - explode)
+      }
+      for (const spr of garlandStars) {
+        spr.scale.setScalar(spr.userData.base * (0.8 + 0.25 * Math.sin(t * 2.4 + spr.userData.phase)))
       }
     }
   }
