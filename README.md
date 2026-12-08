@@ -4,7 +4,7 @@
 
 深邃夜空 + 流动极光 + 金色粒子星环 + 三层六角晶体飘雪 + UnrealBloom 泛光，
 点击「点击开启」后：金色光轨螺旋滑行，树顶线框星先画出来、地面星环由淡入亮 →
-分层松针自下而上生长（2.6 万个细腻小圆点，深绿主色）→ 灯带与挂饰显现 →
+分层松针自下而上生长（4.2 万片小叶形松针，深浅绿 + 亮绿针尖，底衬只是针叶缝里的暗部阴影）→ 灯带与挂饰显现 →
 `Merry Christmas` 祝福揭晓 → 整棵树缓慢变色（绿→蓝→紫→红→绿）→ 粒子烟花持续盛放 → 金色粒子汇聚出年份 2026。
 
 在线访问（GitHub Pages 自动部署后）：`https://<你的用户名>.github.io/christmas-tree-2.0/`
@@ -78,7 +78,7 @@ christmas-tree-2.0/
 │   ├── snow.js                 # 三层六角晶体飘雪（Shader）
 │   ├── fireworks.js            # 粒子烟花（升空 / 绽放 / 重力 / 渐隐）
 │   ├── audio.js                # Web Audio 合成音乐盒 + 风铃音效
-│   ├── particles.js            # 辉光/雪花/星芒/松针圆点贴图生成 + 工具函数
+│   ├── particles.js            # 辉光/雪花/星芒/松针叶形贴图生成 + 工具函数
 │   └── style.css               # 全局样式
 ├── public/                     # 静态资源（放 music.mp3 等）
 └── .github/workflows/deploy.yml  # 推送到 main 后自动部署到 GitHub Pages
