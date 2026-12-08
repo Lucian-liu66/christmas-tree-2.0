@@ -82,7 +82,7 @@ export function createTree(scene, isMobile, glowTex) {
     aColor[i * 3] = col.r * shade
     aColor[i * 3 + 1] = col.g * shade
     aColor[i * 3 + 2] = col.b * shade
-    aSize[i] = 0.09 + rnd() * 0.13 // 针叶要够大（3–8 像素）叶形才看得见：之前 1–3 像素，什么形状都是圆点
+    aSize[i] = 0.10 + rnd() * 0.14 // 针叶再放大一点（3.5–9 像素）：之前仍偏小偏碎，看不到带尖的叶形
     aPhase[i] = rnd() * Math.PI * 2
     aHeight[i] = h
     aRot[i] = rnd() * Math.PI * 2
@@ -191,18 +191,17 @@ export function createTree(scene, isMobile, glowTex) {
   // 缝隙里透出的是暗绿针叶和夜空，像真松树一样有深度。
   // （树干保留：它在树身内部下方，透过底部针叶缝隙隐约可见。）
 
-  // ---------- 树干：深棕色圆柱 + 底座，树底不再悬空 ----------
-  // 之前树干藏在宽大树冠正下方，从正常视角根本看不见；
-  // 现在底衬从 1.0 起，树干做粗做高（0–1.4），下面 1 米露在树冠外面，
-  // 再加一个深色底座圆盘，树是“立”在地面上的
+  // ---------- 树干：深棕色圆柱 + 底座 ----------
+  // 之前为了“看得见”一再加粗，结果放大看像个光滑棕色锥体，还挡住底部祝福文字；
+  // 改回细一点的树干（真松树的干本来就细），只露一小段
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.34, 0.5, 1.4, 12),
+    new THREE.CylinderGeometry(0.22, 0.32, 1.2, 12),
     new THREE.MeshBasicMaterial({ color: 0x8a5a2b })
   )
-  trunk.position.y = 0.7
+  trunk.position.y = 0.6
   group.add(trunk)
   const trunkBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.62, 0.68, 0.14, 16),
+    new THREE.CylinderGeometry(0.45, 0.5, 0.14, 16),
     new THREE.MeshBasicMaterial({ color: 0x4a2c14 })
   )
   trunkBase.position.y = 0.07
