@@ -594,6 +594,9 @@ export function createTree(scene, isMobile, glowTex) {
     trunkMat.opacity = kFast
     trunkBaseMat.opacity = kFast
     trunk.visible = trunkBase.visible = explode < 0.4
+    // 顶星整组也要藏起来：只缩 scale 不够，星点是 Points，缩到 0.001 时 60 个
+    // 金点会叠在同一个位置，变成一个 15px 左右的白色亮点，炸开后还留在原地
+    starGroup.visible = explode < 0.4
     garlandStarMat.opacity = garlandMat.opacity
     gifts.visible = growth > 0.85 && explode < 0.5
     for (const m of ornamentMats) m.opacity = ornamentT * k
@@ -661,6 +664,7 @@ export function createTree(scene, isMobile, glowTex) {
       trunkBaseMat.opacity = 1
       trunk.visible = true
       trunkBase.visible = true
+      starGroup.visible = true
       garlandStarMat.opacity = 0
       starP = 0
       ringP = 0.12
