@@ -1,7 +1,7 @@
 // ============================================================
 // main.js —— 入口与动画状态机
-// 状态：idle（待机）→ meteor（光球汇聚 0–3s）→ growing（螺旋生长 3–7s）
-//      → celebration（祝福 + 烟花循环，7s 以后）
+// 状态：idle（待机）→ meteor（金色光轨 0–2.5s）→ starForm（五角星在中央画出来）
+//      → starRise（星升到树顶）→ growing（树慢慢汇聚 5.5s）→ celebration（祝福 + 烟花）
 // 视角：拖拽旋转（带阻尼惯性，限制俯仰）+ 滚轮 / 双指缩放
 // 彩蛋：成型后点击天空空白处，在该位置放一朵烟花
 // ============================================================
@@ -70,7 +70,7 @@ if (CONFIG.text.to) introToEl.textContent = `To ${CONFIG.text.to}`
 greetingSubEl.textContent = greetingSub(CONFIG)
 
 // ---------- 状态机 ----------
-let state = 'idle' // idle | meteor | growing | celebration
+let state = 'idle' // idle | meteor | starForm | starRise | growing | celebration
 let stateStart = 0 // 当前阶段开始的 performance.now()/1000
 let elapsed = 0
 
@@ -369,23 +369,37 @@ function animate() {
   if (performance.now() > bloomPulseUntil) bloomTarget = CONFIG.bloom.strength
   world.bloom.strength += (bloomTarget - world.bloom.strength) * 0.08
 
-  // 状态机
+  // 状态机（开场照视频：金色光轨 → 星在中央画出来 → 星升到顶 → 树慢慢汇聚）
   if (state === 'meteor') {
     const p = clamp(elapsed / CONFIG.timeline.meteorDuration, 0, 1)
     aurora.setOpacity(p * 0.9)
     updateMeteor(p)
-    // 视频开场顺序：金色光轨螺旋滑行时，树顶星先画出来、地面星环由淡入亮
-    tree.setStarProgress(p)
+    // 金色光轨螺旋滑行时，地面星环由淡入亮；星还不画，等光轨走完再画
     tree.setRingProgress(0.12 + 0.88 * p)
     if (p >= 1) {
       tree.meteor.visible = false
       trail.visible = false
       // 光球抵达中心：微型爆发
       fireworks.burstAt(0, 0.8, 0)
-      setState('growing')
+      setState('starForm')
     }
+  } else if (state === 'starForm') {
+    aurora.setOpacity(0.9)
+    // 五角星在画面中央画出来（视频 0:02 的样子：大星先在中间成形）
+    const p = clamp(elapsed / CONFIG.timeline.starFormDuration, 0, 1)
+    tree.setStarProgress(p)
+    tree.setStarRise(0)
+    if (p >= 1) setState('starRise')
+  } else if (state === 'starRise') {
+    aurora.setOpacity(0.9)
+    // 星以合适的速度升到树顶
+    const p = clamp(elapsed / CONFIG.timeline.starRiseDuration, 0, 1)
+    tree.setStarProgress(1)
+    tree.setStarRise(p)
+    if (p >= 1) setState('growing')
   } else if (state === 'growing') {
     aurora.setOpacity(0.9 + 0.1 * Math.sin(t * 0.3))
+    tree.setStarRise(1) // 星留在树顶
     const p = clamp(elapsed / CONFIG.timeline.growDuration, 0, 1)
     tree.setGrowth(p)
     if (p >= 1) {
@@ -398,8 +412,9 @@ function animate() {
     aurora.setOpacity(1)
     // 树叶固定绿色，不再循环变色：变色会让整棵树在紫—蓝—绿之间漂移，
     // 像“一坨颜色”而不是真松树；视频的变色是粒子特效，真树叶是绿的。
-    // 以总时长计时：祝福在 7.2s、年份在 11s 左右出现
-    const total = CONFIG.timeline.meteorDuration + CONFIG.timeline.growDuration + elapsed
+    // 以总时长计时：祝福在开场结束后不久、年份在高潮后数秒出现
+    const total = CONFIG.timeline.meteorDuration + CONFIG.timeline.starFormDuration
+      + CONFIG.timeline.starRiseDuration + CONFIG.timeline.growDuration + elapsed
     if (!greetingShown && total >= CONFIG.timeline.greetingDelay) {
       greetingShown = true
       showCelebrationUI()
