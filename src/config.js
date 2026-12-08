@@ -63,7 +63,8 @@ export const CONFIG = {
     starsMobile: 650,
     snow: 900,         // 三层雪花总和（桌面）
     snowMobile: 480,
-    garland: 600,
+    garland: 1000,    // 螺旋金色灯带点数（更密更亮的彩带）
+    garlandStars: 28,  // 灯带上的金色五角星数量
     lights: 220,
     ornaments: 64     // 树身挂饰小球（约一半在背面，64 颗正面才够看）
   },
