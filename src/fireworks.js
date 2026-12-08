@@ -88,13 +88,13 @@ export class Fireworks {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
     const mat = new THREE.PointsMaterial({
-      size: 0.22, map: this.glowTex, vertexColors: true, transparent: true,
+      size: 0.26, map: this.glowTex, vertexColors: true, transparent: true,
       opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
     })
     const points = new THREE.Points(geo, mat)
     points.frustumCulled = false
     this.scene.add(points)
-    this.bursts.push({ points, vel, life: 0, maxLife: 2.2 + this.rnd() * 0.6, geo, mat })
+    this.bursts.push({ points, vel, life: 0, maxLife: 2.6 + this.rnd() * 0.8, geo, mat })
     if (this.onPop) this.onPop()
   }
 
