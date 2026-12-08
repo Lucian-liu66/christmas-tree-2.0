@@ -183,7 +183,7 @@ export function createTree(scene, isMobile, glowTex) {
     color: 0x0d4a26, transparent: true, opacity: 0.92, side: THREE.DoubleSide
   })
   const coreCone = new THREE.Mesh(coneGeo, coneMat)
-  coreCone.position.y = 0.7 // 底衬从 0.7 起，0.7 以下留给树干和底部松针
+  coreCone.position.y = 1.0 // 底衬从 1.0 起，1.0 以下留给树干和底部松针
   coreCone.scale.y = 0.001
   group.add(coreCone)
   let hueFrac = 0
@@ -193,14 +193,22 @@ export function createTree(scene, isMobile, glowTex) {
     coneMat.color.setHSL((0.36 + hueFrac) % 1, 0.62, 0.16).multiply(tintColor)
   }
 
-  // ---------- 树干：深棕色圆柱，树底不再悬空 ----------
-  // 底衬从 0.7 起，树干做粗做高（0–1.1），0–0.7 一段露在底衬外面看得见
+  // ---------- 树干：深棕色圆柱 + 底座，树底不再悬空 ----------
+  // 之前树干藏在宽大树冠正下方，从正常视角根本看不见；
+  // 现在底衬从 1.0 起，树干做粗做高（0–1.4），下面 1 米露在树冠外面，
+  // 再加一个深色底座圆盘，树是“立”在地面上的
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.42, 1.1, 12),
-    new THREE.MeshBasicMaterial({ color: 0x7a4a26 })
+    new THREE.CylinderGeometry(0.34, 0.5, 1.4, 12),
+    new THREE.MeshBasicMaterial({ color: 0x8a5a2b })
   )
-  trunk.position.y = 0.55
+  trunk.position.y = 0.7
   group.add(trunk)
+  const trunkBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.68, 0.14, 16),
+    new THREE.MeshBasicMaterial({ color: 0x4a2c14 })
+  )
+  trunkBase.position.y = 0.07
+  group.add(trunkBase)
 
   // ---------- 螺旋流光灯带：细金线，贴着阶梯树冠走 ----------
   const garlandCount = CONFIG.particles.garland
@@ -310,9 +318,11 @@ export function createTree(scene, isMobile, glowTex) {
     const r = radiusAt(h) * 0.98
     const mat = new THREE.MeshStandardMaterial({
       color: ornamentColors[i % ornamentColors.length],
-      roughness: 0.25, metalness: 0.55, transparent: true, opacity: 0
+      roughness: 0.25, metalness: 0.55, transparent: true, opacity: 0,
+      // 自发光：深色球（蓝/红）在暗绿树身上也能看清颜色，不再是小黑点
+      emissive: ornamentColors[i % ornamentColors.length], emissiveIntensity: 0.45
     })
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.035 + rnd() * 0.03, 16, 16), mat)
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.05 + rnd() * 0.04, 16, 16), mat)
     ball.position.set(Math.cos(a) * r, 0.2 + h * TREE_H, Math.sin(a) * r)
     ornamentMats.push(mat)
     ornaments.add(ball)
