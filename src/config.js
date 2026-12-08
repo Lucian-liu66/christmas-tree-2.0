@@ -55,8 +55,8 @@ export const CONFIG = {
   // ---- 粒子数量（移动端会自动按比例下调，保证流畅） ----
   // 树身改用细腻小圆点：数量翻倍、单点缩小，靠密度出松针质感而非光晕
   particles: {
-    tree: 26000,       // 树身粒子（桌面）
-    treeMobile: 12000,
+    tree: 32000,       // 树身粒子（桌面）
+    treeMobile: 15000,
     ring: 5200,
     ringMobile: 2800,
     stars: 1100,
