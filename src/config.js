@@ -42,8 +42,9 @@ export const CONFIG = {
       gold: 0xffd98c,
       champagne: 0xffe9b0
     },
-    // 松针主色：深绿打底，亮绿针尖 / 金色针尖 / 银色霜点，拒绝荧光白
-    foliage: [0x0d5c2e, 0x177a3d, 0x1f8f4a, 0x2fae6e, 0x0a4a26, 0x46c07a, 0x7ed491],
+    // 松针主色：真松树的深绿要暗、要沉、带一点蓝绿和灰绿，拒绝鲜亮荧光绿
+    // （之前的亮绿 0x46c07a / 0x7ed491 太艳，是“塑料感”的来源之一）
+    foliage: [0x0a3d22, 0x0e4d2b, 0x145c33, 0x1a6b3a, 0x216b3f, 0x2e7d4a, 0x3d7a52],
     foliageGold: 0xffd98c,
     foliageFrost: 0xdfeaff,
     lights: [0xffd166, 0xc0392b, 0x7cc4ff, 0xd9a7ff, 0xff9ff3],
@@ -53,10 +54,10 @@ export const CONFIG = {
   },
 
   // ---- 粒子数量（移动端会自动按比例下调，保证流畅） ----
-  // 树身改用小叶形贴图：数量再加、单叶大小深浅拉大，靠针叶本身出质感而非底衬
+  // 树身是 9.5 万片细针叶：视频里的树密得像绒，针叶要多、要细，靠密度出质感
   particles: {
-    tree: 42000,       // 树身粒子（桌面）
-    treeMobile: 20000,
+    tree: 95000,       // 树身粒子（桌面）
+    treeMobile: 40000,
     ring: 5200,
     ringMobile: 2800,
     stars: 1100,
@@ -66,15 +67,20 @@ export const CONFIG = {
     garland: 1000,    // 螺旋金色灯带点数（更密更亮的彩带）
     garlandStars: 28,  // 灯带上的金色五角星数量
     lights: 220,
-    ornaments: 64     // 树身挂饰小球（约一半在背面，64 颗正面才够看）
+    ornaments: 64,     // 树身挂饰小球（约一半在背面，64 颗正面才够看）
+    treeFlakes: 22,   // 树身雪花饰品
+    bells: 12         // 树身金色小铃铛
   },
 
   // ---- 时间轴（秒） ----
+  // 开场顺序照视频：金色光轨 → 五角星在中央画出来 → 星升到顶 → 树慢慢汇聚
   timeline: {
-    meteorDuration: 3.0,   // 光球螺旋滑行 0–3s
-    growDuration: 4.0,     // 树螺旋生长 3–7s
-    greetingDelay: 7.2,    // 祝福揭晓
-    yearDelay: 11.0        // 年份汇聚显现（高潮后数秒）
+    meteorDuration: 2.5,   // 金色光轨螺旋滑行
+    starFormDuration: 1.6, // 五角星在画面中央画出来
+    starRiseDuration: 1.8, // 五角星升到树顶
+    growDuration: 5.5,     // 树慢慢汇聚生长
+    greetingDelay: 12.2,   // 祝福揭晓（开场全长约 11.4s 后）
+    yearDelay: 15.5        // 年份汇聚显现（高潮后数秒）
   },
 
   // ---- 泛光（Bloom）：阈值提高、强度降低，只让星星 / 彩灯 / 烟花发光，
