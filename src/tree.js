@@ -170,6 +170,25 @@ export function createTree(scene, isMobile, glowTex) {
   treePoints.frustumCulled = false
   group.add(treePoints)
 
+  // ---------- 树身实心底衬：深绿圆锥，让松树从侧面看也是实心的 ----------
+  // 光靠点云永远是“透明锥体”——视频里的树是实心绿体 + 表面针叶点；
+  // 加一层深绿底衬，针叶点浮在表面，侧面看也不再透黑底。
+  const coneGeo = new THREE.ConeGeometry(TREE_R * 0.98, TREE_H - 0.5, 48, 1, true)
+  coneGeo.translate(0, (TREE_H - 0.5) / 2, 0)
+  const coneMat = new THREE.MeshBasicMaterial({
+    color: 0x0d4a26, transparent: true, opacity: 0.92, side: THREE.DoubleSide
+  })
+  const coreCone = new THREE.Mesh(coneGeo, coneMat)
+  coreCone.position.y = 0.5 // 底衬从 0.5 起，0.5 以下留给树干和底部松针
+  coreCone.scale.y = 0.001
+  group.add(coreCone)
+  let hueFrac = 0
+  const tintColor = new THREE.Color(0xffffff)
+  function updateConeColor() {
+    // 底衬跟着变色循环 / 主题走：色相偏移 + 主题色相乘
+    coneMat.color.setHSL((0.36 + hueFrac) % 1, 0.62, 0.16).multiply(tintColor)
+  }
+
   // ---------- 树干：深棕色圆柱，树底不再悬空 ----------
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.26, 0.36, 1.0, 12),
@@ -269,17 +288,14 @@ export function createTree(scene, isMobile, glowTex) {
   }))
   starDots.frustumCulled = false
   starGroup.add(starDots)
-  const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: 0xffe9a8, transparent: true, opacity: 0.32,
-    depthWrite: false, blending: THREE.AdditiveBlending
-  }))
-  starGlow.scale.setScalar(1.05)
-  starGroup.add(starGlow)
+  // 星顶不再挂大光晕贴片：它是“发光圆盘”廉价感的来源；
+  // 星星只靠金色线框 + 轮廓星点 + Bloom 微微发光
   const starLight = new THREE.PointLight(0xffd98c, 0, 12, 1.6)
   starGroup.add(starLight)
   group.add(starGroup)
 
-  // ---------- 树身挂饰：红 / 金 / 蓝 / 银小球，树长好后逐个淡入 ----------
+  // ---------- 树身挂饰：小巧的立体彩球（标准材质，带真实高光） ----------
+  // 旧版是扁平纯色圆点，像卡通贴纸；改用金属感标准材质，靠场景点光源打出高光
   const ornamentColors = [0xd23b3b, 0xffc94d, 0x4d8dff, 0xe8eefc, 0xff8fb3]
   const ornamentMats = []
   const ornaments = new THREE.Group()
@@ -287,10 +303,11 @@ export function createTree(scene, isMobile, glowTex) {
     const h = 0.08 + rnd() * 0.82
     const a = rnd() * Math.PI * 2
     const r = radiusAt(h) * 0.98
-    const mat = new THREE.MeshBasicMaterial({
-      color: ornamentColors[i % ornamentColors.length], transparent: true, opacity: 0
+    const mat = new THREE.MeshStandardMaterial({
+      color: ornamentColors[i % ornamentColors.length],
+      roughness: 0.25, metalness: 0.55, transparent: true, opacity: 0
     })
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.04 + rnd() * 0.035, 12, 12), mat)
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.035 + rnd() * 0.03, 16, 16), mat)
     ball.position.set(Math.cos(a) * r, 0.2 + h * TREE_H, Math.sin(a) * r)
     ornamentMats.push(mat)
     ornaments.add(ball)
@@ -359,10 +376,10 @@ export function createTree(scene, isMobile, glowTex) {
   const giftColors = [0xc0392b, 0x2e6fb0, 0x8e44ad]
   const gifts = new THREE.Group()
   const giftDefs = [
-    { x: 2.1, z: 1.2, s: 0.42, c: 0 },
-    { x: -2.3, z: 0.9, s: 0.34, c: 1 },
-    { x: 1.4, z: -1.9, s: 0.3, c: 2 },
-    { x: -1.2, z: -2.2, s: 0.38, c: 0 }
+    { x: 2.6, z: 1.5, s: 0.42, c: 0 },
+    { x: -2.9, z: 1.1, s: 0.34, c: 1 },
+    { x: 1.75, z: -2.4, s: 0.3, c: 2 },
+    { x: -1.5, z: -2.75, s: 0.38, c: 0 }
   ]
   const giftList = []
   const giftMeshes = []
@@ -529,6 +546,8 @@ export function createTree(scene, isMobile, glowTex) {
     starGroup.scale.setScalar(Math.max(0.001, starP * (1 - explode * 0.9)))
     starLight.intensity = starP * 10 * k
     coreLight.intensity = growth * 8 * (1 - explode * 0.7)
+    coreCone.material.opacity = 0.92 * (1 - explode)
+    coreCone.visible = growth > 0.02 && explode < 0.5
     gifts.visible = growth > 0.85 && explode < 0.5
     for (const m of ornamentMats) m.opacity = ornamentT * k
   }
@@ -547,10 +566,12 @@ export function createTree(scene, isMobile, glowTex) {
     /** 粒子重新汇聚成树 */
     reassemble() { explodeTarget = 0 },
     toggleExplode() { explodeTarget = explodeTarget > 0.5 ? 0 : 1 },
-    /** 主题色：树身粒子色调 + 彩灯 / 灯带 / 星环 */
+    /** 主题色：树身粒子色调 + 彩灯 / 灯带 / 星环 + 底衬 */
     setTheme(tintHex) {
       const tint = new THREE.Color(tintHex)
       treeUniforms.uTint.value.copy(tint)
+      tintColor.copy(tint)
+      updateConeColor()
       garlandMat.color.copy(tint)
       lightMat.color.copy(tint)
       ringMat.color.copy(tint)
@@ -566,7 +587,11 @@ export function createTree(scene, isMobile, glowTex) {
     /** 地面星环形成进度（0–1）：流星阶段由淡入亮 */
     setRingProgress(p) { ringP = clamp(p, 0.05, 1) },
     /** 色相偏移（弧度）：成型后整棵树缓慢变色 */
-    setHue(v) { treeUniforms.uHue.value = v },
+    setHue(v) {
+      treeUniforms.uHue.value = v
+      hueFrac = v / (Math.PI * 2)
+      updateConeColor()
+    },
     treeHeight: TREE_H,
     get growth() {
       return growth
@@ -577,6 +602,8 @@ export function createTree(scene, isMobile, glowTex) {
       garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85)
       lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85)
       coreLight.intensity = growth * 8
+      coreCone.scale.y = Math.max(0.001, growth)
+      coreCone.visible = growth > 0.02
       gifts.visible = growth > 0.85
     },
     reset() {
@@ -587,6 +614,10 @@ export function createTree(scene, isMobile, glowTex) {
       explodeTarget = 0
       treeUniforms.uExplode.value = 0
       treeUniforms.uHue.value = 0
+      hueFrac = 0
+      updateConeColor()
+      coreCone.scale.y = 0.001
+      coreCone.visible = false
       starP = 0
       ringP = 0.12
       ornamentT = 0
@@ -630,7 +661,6 @@ export function createTree(scene, isMobile, glowTex) {
       if (growth >= 1 && autoRotate) {
         group.rotation.y += dt * 0.12
         starGroup.rotation.y = t * 0.6
-        starGlow.material.opacity = 0.28 + 0.08 * Math.sin(t * 2.4)
       }
       // 彩灯呼吸
       if (lightMat.opacity > 0) {
