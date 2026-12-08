@@ -228,8 +228,8 @@ canvas.addEventListener('pointermove', (e) => {
 
 function endPointer(e) {
   const wasClick = downPos
-    && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 7
-    && performance.now() - downTime < 450
+    && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 12
+    && performance.now() - downTime < 600
   pointers.delete(e.pointerId)
   if (pointers.size === 0) dragStart = null
   // 手势：快速上滑炸开（参考款的“上滑炸开”）
@@ -266,7 +266,7 @@ function endPointer(e) {
     }
     const ray = new THREE.Raycaster()
     ray.setFromCamera(ndc, camera)
-    const point = ray.ray.at(16, new THREE.Vector3())
+    const point = ray.ray.at(12, new THREE.Vector3())
     point.y = clamp(point.y, 5, 15)
     point.x = clamp(point.x, -13, 13)
     fireworks.burstAt(point.x, point.y, point.z)
