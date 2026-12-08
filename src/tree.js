@@ -6,7 +6,7 @@
 // ============================================================
 import * as THREE from 'three'
 import { CONFIG } from './config.js'
-import { makeGlowTexture, makeDotTexture, makeLeafTexture, makeStarTexture, makeRand, clamp, smoothstep } from './particles.js'
+import { makeGlowTexture, makeDotTexture, makeLeafTexture, makeGoldStarTexture, makeRand, clamp, smoothstep } from './particles.js'
 
 const TREE_H = 7.6
 const TREE_R = 2.7
@@ -224,16 +224,17 @@ export function createTree(scene, isMobile, glowTex) {
     gPos[i * 3] = Math.cos(a) * r
     gPos[i * 3 + 1] = 0.2 + s * TREE_H
     gPos[i * 3 + 2] = Math.sin(a) * r
-    const warm = i % 3 === 0
-    gCol[i * 3] = warm ? 1.0 : 0.75
-    gCol[i * 3 + 1] = warm ? 0.85 : 0.9
-    gCol[i * 3 + 2] = warm ? 0.55 : 1.0
+    // 全部暖金色：之前每 3 个点里有 2 个是冷白/冰蓝，整条带子看着是银白色虚线，不是金色彩带
+    const v = 0.85 + rnd() * 0.15
+    gCol[i * 3] = 1.0 * v
+    gCol[i * 3 + 1] = (0.75 + rnd() * 0.15) * v
+    gCol[i * 3 + 2] = (0.3 + rnd() * 0.2) * v
   }
   const garlandGeo = new THREE.BufferGeometry()
   garlandGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3))
   garlandGeo.setAttribute('color', new THREE.BufferAttribute(gCol, 3))
   const garlandMat = new THREE.PointsMaterial({
-    size: 0.13, map: dotTex, vertexColors: true, transparent: true,
+    size: 0.15, map: dotTex, vertexColors: true, transparent: true,
     opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
   })
   const garland = new THREE.Points(garlandGeo, garlandMat)
@@ -244,7 +245,7 @@ export function createTree(scene, isMobile, glowTex) {
   // 用户要彩带更炫亮、上面多一些金色五角星：星星用四角星芒贴片 + 加色混合，
   // 大小不一、各自闪烁，亮度跟着灯带一起淡入 / 炸开时一起消失
   const garlandStarMat = new THREE.SpriteMaterial({
-    map: makeStarTexture(), color: 0xffd166, transparent: true, opacity: 0,
+    map: makeGoldStarTexture(), color: 0xffd166, transparent: true, opacity: 0,
     depthWrite: false, blending: THREE.AdditiveBlending
   })
   const garlandStars = []
@@ -255,7 +256,7 @@ export function createTree(scene, isMobile, glowTex) {
     const a = s * TURNS * Math.PI * 2
     const spr = new THREE.Sprite(garlandStarMat)
     spr.position.set(Math.cos(a) * r, 0.2 + s * TREE_H, Math.sin(a) * r)
-    const base = 0.26 + rnd() * 0.14
+    const base = 0.3 + rnd() * 0.15 // 金星再大一点，五角星形状才看得清
     spr.scale.setScalar(base)
     spr.userData.phase = rnd() * Math.PI * 2
     spr.userData.base = base
@@ -581,15 +582,18 @@ export function createTree(scene, isMobile, glowTex) {
   function applyExplodeVisuals() {
     treeUniforms.uExplode.value = explode
     const k = 1 - explode
-    garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85) * k
+    // 快淡出：树干 / 顶星 / 灯带 / 金星要跟着针叶一起炸开，不能慢慢磨蹭；
+    // 之前用 k 线性淡出，炸开瞬间树干还立在中央 5–6 秒才消失，特别突兀
+    const kFast = 1 - Math.min(1, explode * 2.5)
+    garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85) * kFast
     lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85) * k
-    starGroup.scale.setScalar(Math.max(0.001, starP * (1 - explode * 0.9)))
+    starGroup.scale.setScalar(Math.max(0.001, starP * kFast))
     starLight.intensity = starP * 10 * k
     coreLight.intensity = growth * 8 * (1 - explode * 0.7)
     // 炸开时树干和底座跟着消失，不然原地剩个光秃秃的树桩
-    trunkMat.opacity = k
-    trunkBaseMat.opacity = k
-    trunk.visible = trunkBase.visible = explode < 0.98
+    trunkMat.opacity = kFast
+    trunkBaseMat.opacity = kFast
+    trunk.visible = trunkBase.visible = explode < 0.4
     garlandStarMat.opacity = garlandMat.opacity
     gifts.visible = growth > 0.85 && explode < 0.5
     for (const m of ornamentMats) m.opacity = ornamentT * k
