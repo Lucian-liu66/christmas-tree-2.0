@@ -6,19 +6,31 @@
 // ============================================================
 import * as THREE from 'three'
 import { CONFIG } from './config.js'
-import { makeGlowTexture, makeRand, clamp, smoothstep } from './particles.js'
+import { makeGlowTexture, makeDotTexture, makeRand, clamp, smoothstep } from './particles.js'
 
 const TREE_H = 7.6
 const TREE_R = 2.7
+const TIERS = 9 // 松针分层：9 层枝叶，每层边缘下垂，轮廓呈阶梯状而非光滑圆锥
+
+/** 该高度处的树冠半径：光滑圆锥 × 阶梯起伏（每层边缘略宽、层间略收） */
+function radiusAt(h) {
+  const base = (1 - h) * TREE_R
+  const scallop = 1 + 0.10 * Math.sin(h * Math.PI * TIERS)
+  return Math.max(0.05, base * scallop)
+}
 
 export function createTree(scene, isMobile, glowTex) {
   const rnd = makeRand(20261225)
+  const dotTex = makeDotTexture()
   const treeCount = isMobile ? CONFIG.particles.treeMobile : CONFIG.particles.tree
   const group = new THREE.Group()
   group.position.y = 0
   scene.add(group)
 
-  // ---------- 树身粒子 ----------
+  // ---------- 树身松针：分层枝叶 + 细小实心圆点 ----------
+  // 旧版是大号柔光点 + 银白/冰蓝配色，叠加后像一坨光；
+  // 新版：2.6 万个小圆点、深绿主色、9 层阶梯轮廓，55% 贴在枝叶表面、
+  // 30% 沿枝条射线排布（针叶纹理）、15% 内部填充（暗色打底显厚度）。
   const target = new Float32Array(treeCount * 3)
   const start = new Float32Array(treeCount * 3)
   const aSize = new Float32Array(treeCount)
@@ -26,20 +38,33 @@ export function createTree(scene, isMobile, glowTex) {
   const aPhase = new Float32Array(treeCount)
   const aHeight = new Float32Array(treeCount)
   const aBurst = new Float32Array(treeCount * 3) // 炸开方向：每个粒子随机一个散开方向
-  const palette = [
-    new THREE.Color(CONFIG.colors.tree.silver),
-    new THREE.Color(CONFIG.colors.tree.ice),
-    new THREE.Color(CONFIG.colors.tree.gold),
-    new THREE.Color(CONFIG.colors.tree.champagne)
-  ]
+  const foliagePalette = CONFIG.colors.foliage.map((c) => new THREE.Color(c))
+  const goldTip = new THREE.Color(CONFIG.colors.foliageGold)
+  const frostTip = new THREE.Color(CONFIG.colors.foliageFrost)
   for (let i = 0; i < treeCount; i++) {
-    const h = Math.pow(rnd(), 0.82) // 高度 0=底部 1=树顶，底部更密
-    const rMax = (1 - h) * TREE_R
-    const r = rMax * Math.sqrt(rnd()) * 0.96
-    const a = rnd() * Math.PI * 2
+    const h = Math.pow(rnd(), 0.9) // 高度 0=底部 1=树顶，底部更密
+    const rMax = radiusAt(h)
+    const kind = rnd()
+    let r, a
+    if (kind < 0.55) {
+      // 枝叶表面：贴在轮廓上，边缘处微微下垂
+      r = rMax * (0.86 + rnd() * 0.14)
+      a = rnd() * Math.PI * 2
+    } else if (kind < 0.85) {
+      // 枝条射线：固定 12 个方向之一，沿枝条由内向外排布
+      const branch = Math.floor(rnd() * 12)
+      a = (branch / 12) * Math.PI * 2 + (rnd() - 0.5) * 0.22
+      r = rMax * (0.15 + rnd() * 0.85)
+    } else {
+      // 内部填充：暗色打底，让树身有厚度、不透光
+      r = rMax * Math.sqrt(rnd()) * 0.8
+      a = rnd() * Math.PI * 2
+    }
     const x = Math.cos(a) * r
     const z = Math.sin(a) * r
-    const y = 0.15 + h * TREE_H
+    // 枝叶边缘下垂：越靠外越低
+    const droop = Math.pow(r / Math.max(0.05, rMax), 2) * 0.22
+    const y = 0.15 + h * TREE_H - droop
     target[i * 3] = x
     target[i * 3 + 1] = y
     target[i * 3 + 2] = z
@@ -48,11 +73,14 @@ export function createTree(scene, isMobile, glowTex) {
     start[i * 3 + 1] = 0.1 + rnd() * 0.3
     start[i * 3 + 2] = (rnd() - 0.5) * 0.6
     const pick = rnd()
-    const col = pick < 0.5 ? palette[0] : pick < 0.78 ? palette[1] : pick < 0.92 ? palette[2] : palette[3]
-    aColor[i * 3] = col.r
-    aColor[i * 3 + 1] = col.g
-    aColor[i * 3 + 2] = col.b
-    aSize[i] = 0.09 + rnd() * 0.22
+    const col = pick < 0.88
+      ? foliagePalette[Math.floor(rnd() * foliagePalette.length)]
+      : pick < 0.95 ? goldTip : frostTip
+    const shade = 0.75 + rnd() * 0.45 // 同色深浅变化，避免平板一块
+    aColor[i * 3] = col.r * shade
+    aColor[i * 3 + 1] = col.g * shade
+    aColor[i * 3 + 2] = col.b * shade
+    aSize[i] = 0.035 + rnd() * 0.05
     aPhase[i] = rnd() * Math.PI * 2
     aHeight[i] = h
     // 随机散开方向（球面均匀）
@@ -76,14 +104,15 @@ export function createTree(scene, isMobile, glowTex) {
     uProgress: { value: 0 },
     uExplode: { value: 0 }, // 0 = 聚成树形，1 = 完全炸散
     uTint: { value: new THREE.Color(0xffffff) }, // 主题色：乘到树身粒子上
-    uMap: { value: glowTex },
+    uHue: { value: 0 }, // 色相偏移（弧度）：成型后整棵树缓慢变色，绿→蓝→紫→红→绿
+    uMap: { value: dotTex }, // 细腻小圆点贴图，不是柔光
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
   }
   const treeMat = new THREE.ShaderMaterial({
     uniforms: treeUniforms,
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending, // 关键：普通混合，叠加不再越叠越白
     vertexShader: /* glsl */ `
       attribute vec3 aStart;
       attribute vec3 aBurst;
@@ -95,9 +124,21 @@ export function createTree(scene, isMobile, glowTex) {
       uniform float uProgress;
       uniform float uExplode;
       uniform vec3 uTint;
+      uniform float uHue;
       uniform float uPixelRatio;
       varying vec3 vColor;
       varying float vAlpha;
+      // 色相旋转矩阵（绕亮度轴旋转；转置即反向，动画来回摆动时无影响）
+      vec3 hueRotate(vec3 c, float angle) {
+        float co = cos(angle);
+        float si = sin(angle);
+        mat3 m = mat3(
+          vec3(0.299 + 0.701 * co + 0.114 * si, 0.299 - 0.299 * co - 0.114 * si, 0.299 - 0.299 * co + 0.886 * si),
+          vec3(0.587 - 0.587 * co + 0.114 * si, 0.587 + 0.413 * co + 0.114 * si, 0.587 - 0.587 * co - 0.114 * si),
+          vec3(0.114 - 0.114 * co - 0.701 * si, 0.114 - 0.114 * co + 0.299 * si, 0.114 + 0.886 * co - 0.114 * si)
+        );
+        return m * c;
+      }
       void main() {
         // 自下而上：高度越低越先到位
         float p = smoothstep(aHeight * 0.85, aHeight * 0.85 + 0.30, uProgress);
@@ -108,12 +149,12 @@ export function createTree(scene, isMobile, glowTex) {
         pos.xz = mat2(c, -s, s, c) * pos.xz;
         // 炸开：沿各自的随机方向散开，越高散得越远
         pos += aBurst * uExplode * (2.0 + aHeight * 3.5);
-        // 到位后的呼吸闪烁
-        float tw = 0.65 + 0.35 * sin(uTime * 2.0 + aPhase);
-        vColor = aColor * uTint * (0.75 + 0.45 * tw);
-        vAlpha = (0.25 + 0.75 * p) * (1.0 - uExplode * 0.45);
+        // 细微闪烁：幅度很小，只让松针“活”起来，不再整棵闪成光球
+        float tw = 0.88 + 0.12 * sin(uTime * 1.6 + aPhase);
+        vColor = hueRotate(aColor * uTint, uHue) * tw;
+        vAlpha = (0.35 + 0.65 * p) * (1.0 - uExplode * 0.45);
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-        gl_PointSize = aSize * uPixelRatio * (0.8 + 0.35 * tw) * (240.0 / max(1.0, -mv.z));
+        gl_PointSize = aSize * uPixelRatio * (240.0 / max(1.0, -mv.z));
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
@@ -129,14 +170,22 @@ export function createTree(scene, isMobile, glowTex) {
   treePoints.frustumCulled = false
   group.add(treePoints)
 
-  // ---------- 螺旋流光灯带 ----------
+  // ---------- 树干：深棕色圆柱，树底不再悬空 ----------
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.28, 0.9, 12),
+    new THREE.MeshBasicMaterial({ color: 0x5a3a22 })
+  )
+  trunk.position.y = 0.45
+  group.add(trunk)
+
+  // ---------- 螺旋流光灯带：细金线，贴着阶梯树冠走 ----------
   const garlandCount = CONFIG.particles.garland
   const gPos = new Float32Array(garlandCount * 3)
   const gCol = new Float32Array(garlandCount * 3)
   const TURNS = 5
   for (let i = 0; i < garlandCount; i++) {
     const s = i / garlandCount
-    const r = (1 - s) * TREE_R + 0.12
+    const r = radiusAt(s) + 0.1
     const a = s * TURNS * Math.PI * 2
     gPos[i * 3] = Math.cos(a) * r
     gPos[i * 3 + 1] = 0.2 + s * TREE_H
@@ -150,7 +199,7 @@ export function createTree(scene, isMobile, glowTex) {
   garlandGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3))
   garlandGeo.setAttribute('color', new THREE.BufferAttribute(gCol, 3))
   const garlandMat = new THREE.PointsMaterial({
-    size: 0.16, map: glowTex, vertexColors: true, transparent: true,
+    size: 0.09, map: dotTex, vertexColors: true, transparent: true,
     opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
   })
   const garland = new THREE.Points(garlandGeo, garlandMat)
@@ -164,7 +213,7 @@ export function createTree(scene, isMobile, glowTex) {
   const lightColors = CONFIG.colors.lights.map((c) => new THREE.Color(c))
   for (let i = 0; i < lightCount; i++) {
     const h = 0.05 + rnd() * 0.9
-    const r = (1 - h) * TREE_R * 0.98
+    const r = radiusAt(h) * 1.02
     const a = rnd() * Math.PI * 2
     lPos[i * 3] = Math.cos(a) * r
     lPos[i * 3 + 1] = 0.2 + h * TREE_H
@@ -176,42 +225,77 @@ export function createTree(scene, isMobile, glowTex) {
   lightGeo.setAttribute('position', new THREE.BufferAttribute(lPos, 3))
   lightGeo.setAttribute('color', new THREE.BufferAttribute(lCol, 3))
   const lightMat = new THREE.PointsMaterial({
-    size: 0.24, map: glowTex, vertexColors: true, transparent: true,
+    size: 0.11, map: dotTex, vertexColors: true, transparent: true,
     opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
   })
   const lights = new THREE.Points(lightGeo, lightMat)
   lights.frustumCulled = false
   group.add(lights)
 
-  // ---------- 树顶星：五角星拉伸体 + 辉光贴片 ----------
+  // ---------- 树顶星：金色线框五角星 + 沿轮廓的细小星点 ----------
+  // 视频里的星是细线勾边的空心星，不是实心光块；实心拉伸体 + 大光晕正是“光污染”的来源
   const starGroup = new THREE.Group()
   starGroup.position.set(0, TREE_H + 0.45, 0)
   starGroup.scale.setScalar(0.001)
-  const starShape = new THREE.Shape()
+  const starOutline = []
   for (let i = 0; i < 10; i++) {
     const rad = i % 2 === 0 ? 0.55 : 0.23
     const a = (i * Math.PI) / 5 - Math.PI / 2
-    const x = Math.cos(a) * rad
-    const y = Math.sin(a) * rad
-    if (i === 0) starShape.moveTo(x, y); else starShape.lineTo(x, y)
+    starOutline.push(new THREE.Vector3(Math.cos(a) * rad, Math.sin(a) * rad, 0))
   }
-  starShape.closePath()
-  const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 1 })
-  starGeo.center()
-  const starMesh = new THREE.Mesh(
-    starGeo,
-    new THREE.MeshBasicMaterial({ color: 0xfff3c0 })
+  starOutline.push(starOutline[0].clone())
+  const starLineGeo = new THREE.BufferGeometry().setFromPoints(starOutline)
+  const starLine = new THREE.Line(
+    starLineGeo,
+    new THREE.LineBasicMaterial({ color: 0xffd98c, transparent: true, opacity: 0.95 })
   )
-  starGroup.add(starMesh)
+  starGroup.add(starLine)
+  // 沿轮廓撒一圈细小金色星点，星形更立体
+  const starDotPos = new Float32Array(60 * 3)
+  for (let i = 0; i < 60; i++) {
+    const seg = Math.floor((i / 60) * 10)
+    const t = (i / 60) * 10 - seg
+    const p0 = starOutline[seg]
+    const p1 = starOutline[seg + 1]
+    starDotPos[i * 3] = p0.x + (p1.x - p0.x) * t
+    starDotPos[i * 3 + 1] = p0.y + (p1.y - p0.y) * t
+    starDotPos[i * 3 + 2] = 0
+  }
+  const starDotGeo = new THREE.BufferGeometry()
+  starDotGeo.setAttribute('position', new THREE.BufferAttribute(starDotPos, 3))
+  const starDots = new THREE.Points(starDotGeo, new THREE.PointsMaterial({
+    size: 0.09, map: dotTex, color: 0xffe9a8, transparent: true,
+    opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+  }))
+  starDots.frustumCulled = false
+  starGroup.add(starDots)
   const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: 0xffe9a8, transparent: true, opacity: 0.9,
+    map: glowTex, color: 0xffe9a8, transparent: true, opacity: 0.55,
     depthWrite: false, blending: THREE.AdditiveBlending
   }))
-  starGlow.scale.setScalar(3.2)
+  starGlow.scale.setScalar(1.8)
   starGroup.add(starGlow)
   const starLight = new THREE.PointLight(0xffd98c, 0, 12, 1.6)
   starGroup.add(starLight)
   group.add(starGroup)
+
+  // ---------- 树身挂饰：红 / 金 / 蓝 / 银小球，树长好后逐个淡入 ----------
+  const ornamentColors = [0xd23b3b, 0xffc94d, 0x4d8dff, 0xe8eefc, 0xff8fb3]
+  const ornamentMats = []
+  const ornaments = new THREE.Group()
+  for (let i = 0; i < CONFIG.particles.ornaments; i++) {
+    const h = 0.08 + rnd() * 0.82
+    const a = rnd() * Math.PI * 2
+    const r = radiusAt(h) * 0.98
+    const mat = new THREE.MeshBasicMaterial({
+      color: ornamentColors[i % ornamentColors.length], transparent: true, opacity: 0
+    })
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.06 + rnd() * 0.05, 12, 12), mat)
+    ball.position.set(Math.cos(a) * r, 0.2 + h * TREE_H, Math.sin(a) * r)
+    ornamentMats.push(mat)
+    ornaments.add(ball)
+  }
+  group.add(ornaments)
 
   // ---------- 树底礼盒（可点击打开，里面藏着圣诞礼物） ----------
   // 每个礼盒 = 盒身 + 可掀开的盖子 + 藏在里面的礼物（初始缩到看不见）
@@ -378,34 +462,35 @@ export function createTree(scene, isMobile, glowTex) {
     return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2)
   }
 
-  // 树心暖光：成型后点亮
+  // 树心暖光：成型后点亮（强度压低，避免把松针照成光球）
   const coreLight = new THREE.PointLight(0xffc86e, 0, 14, 1.8)
   coreLight.position.set(0, 3.4, 0)
   group.add(coreLight)
 
-  // ---------- 地面金色星环：同心圆粒子漩涡 ----------
+  // ---------- 地面星环：细密的同心圆点环，像轨道线一样精致 ----------
+  // 旧版是大号金色光点，8 圈细环 + 小圆点 + 以银白为主，亮度压低
   const ringCount = isMobile ? CONFIG.particles.ringMobile : CONFIG.particles.ring
   const rPos = new Float32Array(ringCount * 3)
   const rCol = new Float32Array(ringCount * 3)
   const ringGold = new THREE.Color(CONFIG.colors.ring.gold)
   const ringSilver = new THREE.Color(CONFIG.colors.ring.silver)
   for (let i = 0; i < ringCount; i++) {
-    const ring = Math.floor(rnd() * 6) // 6 个同心环
-    const radius = 3.1 + ring * 0.85 + rnd() * 0.5
+    const ring = Math.floor(rnd() * 8) // 8 个同心细环
+    const radius = 3.0 + ring * 0.75 + rnd() * 0.35
     const a = rnd() * Math.PI * 2
     rPos[i * 3] = Math.cos(a) * radius
-    rPos[i * 3 + 1] = 0.02 + rnd() * 0.06
+    rPos[i * 3 + 1] = 0.02 + rnd() * 0.05
     rPos[i * 3 + 2] = Math.sin(a) * radius
-    const col = rnd() < 0.72 ? ringGold : ringSilver
-    const b = 0.55 + rnd() * 0.45
+    const col = rnd() < 0.8 ? ringSilver : ringGold
+    const b = 0.5 + rnd() * 0.4
     rCol[i * 3] = col.r * b; rCol[i * 3 + 1] = col.g * b; rCol[i * 3 + 2] = col.b * b
   }
   const ringGeo = new THREE.BufferGeometry()
   ringGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3))
   ringGeo.setAttribute('color', new THREE.BufferAttribute(rCol, 3))
   const ringMat = new THREE.PointsMaterial({
-    size: 0.09, map: glowTex, vertexColors: true, transparent: true,
-    opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+    size: 0.045, map: dotTex, vertexColors: true, transparent: true,
+    opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
   })
   const ringGroup = new THREE.Group()
   const ring = new THREE.Points(ringGeo, ringMat)
@@ -432,17 +517,20 @@ export function createTree(scene, isMobile, glowTex) {
   let explode = 0 // 当前炸散进度 0–1
   let explodeTarget = 0
   let autoRotate = true
+  let starP = 0 // 树顶星形成进度：视频里星最先画出来，0–3s 流星阶段完成
+  let ringP = 0.12 // 地面星环形成进度：随流星阶段由淡入亮
+  let ornamentT = 0 // 挂饰淡入进度：树长好后 2 秒内逐个显现
 
   function applyExplodeVisuals() {
     treeUniforms.uExplode.value = explode
     const k = 1 - explode
-    garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.95) * k
-    lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.95) * k
-    const sp = smoothstep(0.92, 1.0, growth)
-    starGroup.scale.setScalar(Math.max(0.001, sp * (1 - explode * 0.9)))
-    starLight.intensity = sp * 22 * k
-    coreLight.intensity = growth * 14 * (1 - explode * 0.7)
+    garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85) * k
+    lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85) * k
+    starGroup.scale.setScalar(Math.max(0.001, starP * (1 - explode * 0.9)))
+    starLight.intensity = starP * 16 * k
+    coreLight.intensity = growth * 8 * (1 - explode * 0.7)
     gifts.visible = growth > 0.85 && explode < 0.5
+    for (const m of ornamentMats) m.opacity = ornamentT * k
   }
 
   return {
@@ -469,6 +557,16 @@ export function createTree(scene, isMobile, glowTex) {
     },
     setAutoRotate(v) { autoRotate = !!v },
     get autoRotate() { return autoRotate },
+    /** 树顶星形成进度（0–1）：流星阶段调用，星先画出来 */
+    setStarProgress(p) {
+      starP = clamp(p, 0, 1)
+      starGroup.scale.setScalar(Math.max(0.001, starP))
+      starLight.intensity = starP * 16
+    },
+    /** 地面星环形成进度（0–1）：流星阶段由淡入亮 */
+    setRingProgress(p) { ringP = clamp(p, 0.05, 1) },
+    /** 色相偏移（弧度）：成型后整棵树缓慢变色 */
+    setHue(v) { treeUniforms.uHue.value = v },
     treeHeight: TREE_H,
     get growth() {
       return growth
@@ -476,13 +574,9 @@ export function createTree(scene, isMobile, glowTex) {
     setGrowth(p) {
       growth = clamp(p, 0, 1)
       treeUniforms.uProgress.value = growth
-      garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.95)
-      lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.95)
-      // 树顶星最后点亮
-      const sp = smoothstep(0.92, 1.0, growth)
-      starGroup.scale.setScalar(Math.max(0.001, sp))
-      starLight.intensity = sp * 22
-      coreLight.intensity = growth * 14
+      garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85)
+      lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85)
+      coreLight.intensity = growth * 8
       gifts.visible = growth > 0.85
     },
     reset() {
@@ -492,6 +586,13 @@ export function createTree(scene, isMobile, glowTex) {
       explode = 0
       explodeTarget = 0
       treeUniforms.uExplode.value = 0
+      treeUniforms.uHue.value = 0
+      starP = 0
+      ringP = 0.12
+      ornamentT = 0
+      for (const m of ornamentMats) m.opacity = 0
+      starGroup.scale.setScalar(0.001)
+      starLight.intensity = 0
     },
     update(t, dt) {
       treeUniforms.uTime.value = t
@@ -517,18 +618,23 @@ export function createTree(scene, isMobile, glowTex) {
           gift.content.rotation.y += dt * 0.8
         }
       }
-      // 星环缓慢旋转 + 呼吸
+      // 星环缓慢旋转 + 呼吸（亮度由形成进度 ringP 控制）
       ringGroup.rotation.y = t * 0.045
-      ringMat.opacity = 0.82 + 0.14 * Math.sin(t * 0.9)
+      ringMat.opacity = ringP * (0.55 + 0.12 * Math.sin(t * 0.9))
+      // 挂饰淡入：树长好后 2 秒内逐个显现
+      if (growth >= 1 && ornamentT < 1) {
+        ornamentT = Math.min(1, ornamentT + dt * 0.5)
+        for (const m of ornamentMats) m.opacity = ornamentT * (1 - explode)
+      }
       // 成型后整棵树缓慢自转（可由自动旋转开关关掉）
       if (growth >= 1 && autoRotate) {
         group.rotation.y += dt * 0.12
         starGroup.rotation.y = t * 0.6
-        starGlow.material.opacity = 0.75 + 0.2 * Math.sin(t * 2.4)
+        starGlow.material.opacity = 0.45 + 0.12 * Math.sin(t * 2.4)
       }
       // 彩灯呼吸
       if (lightMat.opacity > 0) {
-        lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.95) * (0.75 + 0.25 * Math.sin(t * 2.2))
+        lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85) * (0.75 + 0.25 * Math.sin(t * 2.2)) * (1 - explode)
       }
     }
   }
