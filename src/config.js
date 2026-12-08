@@ -42,8 +42,8 @@ export const CONFIG = {
       gold: 0xffd98c,
       champagne: 0xffe9b0
     },
-    // 松针主色：深绿打底，少量亮绿 / 金色针尖 / 银色霜点，拒绝荧光白
-    foliage: [0x0d5c2e, 0x177a3d, 0x1f8f4a, 0x2fae6e, 0x0a4a26],
+    // 松针主色：深绿打底，亮绿针尖 / 金色针尖 / 银色霜点，拒绝荧光白
+    foliage: [0x0d5c2e, 0x177a3d, 0x1f8f4a, 0x2fae6e, 0x0a4a26, 0x46c07a, 0x7ed491],
     foliageGold: 0xffd98c,
     foliageFrost: 0xdfeaff,
     lights: [0xffd166, 0xc0392b, 0x7cc4ff, 0xd9a7ff, 0xff9ff3],
@@ -53,10 +53,10 @@ export const CONFIG = {
   },
 
   // ---- 粒子数量（移动端会自动按比例下调，保证流畅） ----
-  // 树身改用细腻小圆点：数量翻倍、单点缩小，靠密度出松针质感而非光晕
+  // 树身改用小叶形贴图：数量再加、单叶大小深浅拉大，靠针叶本身出质感而非底衬
   particles: {
-    tree: 32000,       // 树身粒子（桌面）
-    treeMobile: 15000,
+    tree: 42000,       // 树身粒子（桌面）
+    treeMobile: 20000,
     ring: 5200,
     ringMobile: 2800,
     stars: 1100,
