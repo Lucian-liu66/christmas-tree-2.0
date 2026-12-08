@@ -170,16 +170,20 @@ export function createTree(scene, isMobile, glowTex) {
   treePoints.frustumCulled = false
   group.add(treePoints)
 
-  // ---------- 树身实心底衬：深绿圆锥，让松树从侧面看也是实心的 ----------
-  // 光靠点云永远是“透明锥体”——视频里的树是实心绿体 + 表面针叶点；
-  // 加一层深绿底衬，针叶点浮在表面，侧面看也不再透黑底。
-  const coneGeo = new THREE.ConeGeometry(TREE_R * 0.98, TREE_H - 0.5, 48, 1, true)
-  coneGeo.translate(0, (TREE_H - 0.5) / 2, 0)
+  // ---------- 树身实心底衬：按松针轮廓车削的阶梯圆锥 ----------
+  // 上一版是光滑圆锥，实心是有了，却把针叶层次盖成了“光面锥体”；
+  // 改用 LatheGeometry 按 radiusAt(h) 的阶梯轮廓车削，底衬本身就有 9 层起伏。
+  const lathePts = []
+  for (let i = 0; i <= 20; i++) {
+    const h = i / 20
+    lathePts.push(new THREE.Vector2(Math.max(0.04, radiusAt(h) * 0.97), h * (TREE_H - 0.7)))
+  }
+  const coneGeo = new THREE.LatheGeometry(lathePts, 48)
   const coneMat = new THREE.MeshBasicMaterial({
     color: 0x0d4a26, transparent: true, opacity: 0.92, side: THREE.DoubleSide
   })
   const coreCone = new THREE.Mesh(coneGeo, coneMat)
-  coreCone.position.y = 0.5 // 底衬从 0.5 起，0.5 以下留给树干和底部松针
+  coreCone.position.y = 0.7 // 底衬从 0.7 起，0.7 以下留给树干和底部松针
   coreCone.scale.y = 0.001
   group.add(coreCone)
   let hueFrac = 0
@@ -190,11 +194,12 @@ export function createTree(scene, isMobile, glowTex) {
   }
 
   // ---------- 树干：深棕色圆柱，树底不再悬空 ----------
+  // 底衬从 0.7 起，树干做粗做高（0–1.1），0–0.7 一段露在底衬外面看得见
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.26, 0.36, 1.0, 12),
-    new THREE.MeshBasicMaterial({ color: 0x5a3a22 })
+    new THREE.CylinderGeometry(0.3, 0.42, 1.1, 12),
+    new THREE.MeshBasicMaterial({ color: 0x7a4a26 })
   )
-  trunk.position.y = 0.5
+  trunk.position.y = 0.55
   group.add(trunk)
 
   // ---------- 螺旋流光灯带：细金线，贴着阶梯树冠走 ----------
