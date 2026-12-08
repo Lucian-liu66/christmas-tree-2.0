@@ -21,8 +21,8 @@ function radiusAt(h) {
 
 export function createTree(scene, isMobile, glowTex) {
   const rnd = makeRand(20261225)
-  const dotTex = makeLeafTexture() // 松针用小叶形贴图，不再用圆点：圆点叠起来就是“一坨色块”
-  const leafTex = dotTex
+  const dotTex = makeDotTexture() // 灯带 / 彩灯 / 星环 / 星点仍用小圆点
+  const leafTex = makeLeafTexture() // 树身松针用细长针叶贴图：圆点叠起来就是“一坨色块”
   const treeCount = isMobile ? CONFIG.particles.treeMobile : CONFIG.particles.tree
   const group = new THREE.Group()
   group.position.y = 0
@@ -38,6 +38,7 @@ export function createTree(scene, isMobile, glowTex) {
   const aColor = new Float32Array(treeCount * 3)
   const aPhase = new Float32Array(treeCount)
   const aHeight = new Float32Array(treeCount)
+  const aRot = new Float32Array(treeCount) // 每片针叶的朝向（弧度）：shader 里旋转贴图，针叶方向各异才像真树
   const aBurst = new Float32Array(treeCount * 3) // 炸开方向：每个粒子随机一个散开方向
   const foliagePalette = CONFIG.colors.foliage.map((c) => new THREE.Color(c))
   const goldTip = new THREE.Color(CONFIG.colors.foliageGold)
@@ -74,14 +75,17 @@ export function createTree(scene, isMobile, glowTex) {
     start[i * 3 + 1] = 0.1 + rnd() * 0.3
     start[i * 3 + 2] = (rnd() - 0.5) * 0.6
     const pick = rnd()
-    const col = pick < 0.88
+    const col = pick < 0.93
       ? foliagePalette[Math.floor(rnd() * foliagePalette.length)]
-      : pick < 0.95 ? goldTip : frostTip
+      : pick < 0.97 ? goldTip : frostTip // 金色针尖 4%、霜点 3%：再多就是满树杂色点
     const shade = 0.65 + rnd() * 0.6 // 同色深浅变化拉大：暗绿打底、亮绿针尖，表面不再平板一块
     aColor[i * 3] = col.r * shade
     aColor[i * 3 + 1] = col.g * shade
     aColor[i * 3 + 2] = col.b * shade
-    aSize[i] = 0.04 + rnd() * 0.075 // 叶形大小差异拉大，针叶长短不一才像真树
+    aSize[i] = 0.09 + rnd() * 0.13 // 针叶要够大（3–8 像素）叶形才看得见：之前 1–3 像素，什么形状都是圆点
+    aPhase[i] = rnd() * Math.PI * 2
+    aHeight[i] = h
+    aRot[i] = rnd() * Math.PI * 2
     aPhase[i] = rnd() * Math.PI * 2
     aHeight[i] = h
     // 随机散开方向（球面均匀）
@@ -99,6 +103,7 @@ export function createTree(scene, isMobile, glowTex) {
   treeGeo.setAttribute('aColor', new THREE.BufferAttribute(aColor, 3))
   treeGeo.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1))
   treeGeo.setAttribute('aHeight', new THREE.BufferAttribute(aHeight, 1))
+  treeGeo.setAttribute('aRot', new THREE.BufferAttribute(aRot, 1))
 
   const treeUniforms = {
     uTime: { value: 0 },
@@ -121,6 +126,7 @@ export function createTree(scene, isMobile, glowTex) {
       attribute vec3 aColor;
       attribute float aPhase;
       attribute float aHeight;
+      attribute float aRot;
       uniform float uTime;
       uniform float uProgress;
       uniform float uExplode;
@@ -129,6 +135,7 @@ export function createTree(scene, isMobile, glowTex) {
       uniform float uPixelRatio;
       varying vec3 vColor;
       varying float vAlpha;
+      varying float vRot;
       // 色相旋转矩阵（绕亮度轴旋转；转置即反向，动画来回摆动时无影响）
       vec3 hueRotate(vec3 c, float angle) {
         float co = cos(angle);
@@ -154,6 +161,7 @@ export function createTree(scene, isMobile, glowTex) {
         float tw = 0.88 + 0.12 * sin(uTime * 1.6 + aPhase);
         vColor = hueRotate(aColor * uTint, uHue) * tw;
         vAlpha = (0.35 + 0.65 * p) * (1.0 - uExplode * 0.45);
+        vRot = aRot;
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
         gl_PointSize = aSize * uPixelRatio * (240.0 / max(1.0, -mv.z));
         gl_Position = projectionMatrix * mv;
@@ -162,8 +170,13 @@ export function createTree(scene, isMobile, glowTex) {
       uniform sampler2D uMap;
       varying vec3 vColor;
       varying float vAlpha;
+      varying float vRot;
       void main() {
-        vec4 tex = texture2D(uMap, gl_PointCoord);
+        // 每片针叶按自己的朝向旋转贴图：细长针叶方向各异，才有针叶的走向和重叠感
+        vec2 uv = gl_PointCoord - 0.5;
+        float c = cos(vRot), s = sin(vRot);
+        uv = mat2(c, -s, s, c) * uv + 0.5;
+        vec4 tex = texture2D(uMap, uv);
         gl_FragColor = vec4(vColor, tex.a * vAlpha);
       }`
   })
@@ -171,29 +184,12 @@ export function createTree(scene, isMobile, glowTex) {
   treePoints.frustumCulled = false
   group.add(treePoints)
 
-  // ---------- 树身暗部底衬：按松针轮廓车削的阶梯形，只留针叶缝里的阴影 ----------
-  // 之前底衬是不透明亮绿面，整棵树看起来就是“一坨颜色”；
-  // 现在改成很暗的半透明（0.5），颜色再暗一半：缝隙里透出的是暗绿阴影，
-  // 树叶质感由表面的小叶粒子负责，底衬不再抢戏。
-  const lathePts = []
-  for (let i = 0; i <= 20; i++) {
-    const h = i / 20
-    lathePts.push(new THREE.Vector2(Math.max(0.04, radiusAt(h) * 0.97), h * (TREE_H - 0.7)))
-  }
-  const coneGeo = new THREE.LatheGeometry(lathePts, 48)
-  const coneMat = new THREE.MeshBasicMaterial({
-    color: 0x04160c, transparent: true, opacity: 0.5, side: THREE.DoubleSide
-  })
-  const coreCone = new THREE.Mesh(coneGeo, coneMat)
-  coreCone.position.y = 1.0 // 底衬从 1.0 起，1.0 以下留给树干和底部松针
-  coreCone.scale.y = 0.001
-  group.add(coreCone)
-  let hueFrac = 0
-  const tintColor = new THREE.Color(0xffffff)
-  function updateConeColor() {
-    // 底衬永远很暗：只跟着色相轻轻 tint，亮度锁在 0.07，不再是一块亮面
-    coneMat.color.setHSL((0.36 + hueFrac) % 1, 0.55, 0.07).multiply(tintColor)
-  }
+  // ---------- 底衬已删除：光滑锥体就是“一坨颜色”的来源 ----------
+  // 之前不管多暗多透明，只要有一层连续曲面，层边、树尖和轮廓外侧就会露出一大片
+  // 光滑“底板”，针叶只是浮在它上面；真树的实心感来自针叶本身的密度和深浅，
+  // 不是一块板。删掉底衬后，树身由 4.2 万片针叶 + 暗色内部填充构成，
+  // 缝隙里透出的是暗绿针叶和夜空，像真松树一样有深度。
+  // （树干保留：它在树身内部下方，透过底部针叶缝隙隐约可见。）
 
   // ---------- 树干：深棕色圆柱 + 底座，树底不再悬空 ----------
   // 之前树干藏在宽大树冠正下方，从正常视角根本看不见；
@@ -563,8 +559,6 @@ export function createTree(scene, isMobile, glowTex) {
     starGroup.scale.setScalar(Math.max(0.001, starP * (1 - explode * 0.9)))
     starLight.intensity = starP * 10 * k
     coreLight.intensity = growth * 8 * (1 - explode * 0.7)
-    coreCone.material.opacity = 0.5 * (1 - explode)
-    coreCone.visible = growth > 0.02 && explode < 0.5
     gifts.visible = growth > 0.85 && explode < 0.5
     for (const m of ornamentMats) m.opacity = ornamentT * k
   }
@@ -583,12 +577,10 @@ export function createTree(scene, isMobile, glowTex) {
     /** 粒子重新汇聚成树 */
     reassemble() { explodeTarget = 0 },
     toggleExplode() { explodeTarget = explodeTarget > 0.5 ? 0 : 1 },
-    /** 主题色：树身粒子色调 + 彩灯 / 灯带 / 星环 + 底衬 */
+    /** 主题色：树身粒子色调 + 彩灯 / 灯带 / 星环 */
     setTheme(tintHex) {
       const tint = new THREE.Color(tintHex)
       treeUniforms.uTint.value.copy(tint)
-      tintColor.copy(tint)
-      updateConeColor()
       garlandMat.color.copy(tint)
       lightMat.color.copy(tint)
       ringMat.color.copy(tint)
@@ -603,11 +595,9 @@ export function createTree(scene, isMobile, glowTex) {
     },
     /** 地面星环形成进度（0–1）：流星阶段由淡入亮 */
     setRingProgress(p) { ringP = clamp(p, 0.05, 1) },
-    /** 色相偏移（弧度）：成型后整棵树缓慢变色 */
+    /** 色相偏移（弧度）：保留接口，当前不再循环变色，树叶固定绿色 */
     setHue(v) {
       treeUniforms.uHue.value = v
-      hueFrac = v / (Math.PI * 2)
-      updateConeColor()
     },
     treeHeight: TREE_H,
     get growth() {
@@ -619,8 +609,6 @@ export function createTree(scene, isMobile, glowTex) {
       garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85)
       lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85)
       coreLight.intensity = growth * 8
-      coreCone.scale.y = Math.max(0.001, growth)
-      coreCone.visible = growth > 0.02
       gifts.visible = growth > 0.85
     },
     reset() {
@@ -631,10 +619,6 @@ export function createTree(scene, isMobile, glowTex) {
       explodeTarget = 0
       treeUniforms.uExplode.value = 0
       treeUniforms.uHue.value = 0
-      hueFrac = 0
-      updateConeColor()
-      coreCone.scale.y = 0.001
-      coreCone.visible = false
       starP = 0
       ringP = 0.12
       ornamentT = 0
