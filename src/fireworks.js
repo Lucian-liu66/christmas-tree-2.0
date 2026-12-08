@@ -35,7 +35,7 @@ export class Fireworks {
       map: this.glowTex, color, transparent: true, opacity: 0.9,
       depthWrite: false, blending: THREE.AdditiveBlending
     }))
-    glow.scale.setScalar(1.1)
+    glow.scale.setScalar(1.6)
     mesh.add(glow)
     this.scene.add(mesh)
     this.rockets.push({
@@ -51,12 +51,13 @@ export class Fireworks {
     this.spawnBurst(new THREE.Vector3(x, y, z))
   }
 
-  /** 左右两侧随机升空 */
+  /** 自动在夜空左右两侧随机升空（位置收进画面内：之前太偏太远，
+      很多烟花升空 / 绽放在画面外，看起来像“没有自动烟花”） */
   autoLaunch() {
     const side = this.rnd() < 0.5 ? -1 : 1
-    const x = side * (7 + this.rnd() * 7)
-    const y = 8 + this.rnd() * 5
-    const z = -6 - this.rnd() * 6
+    const x = side * (3 + this.rnd() * 5)
+    const y = 7 + this.rnd() * 4
+    const z = -3 - this.rnd() * 4
     this.launch(x, y, z)
   }
 
@@ -88,7 +89,7 @@ export class Fireworks {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
     const mat = new THREE.PointsMaterial({
-      size: 0.26, map: this.glowTex, vertexColors: true, transparent: true,
+      size: 0.3, map: this.glowTex, vertexColors: true, transparent: true,
       opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
     })
     const points = new THREE.Points(geo, mat)
