@@ -374,6 +374,9 @@ function animate() {
     const p = clamp(elapsed / CONFIG.timeline.meteorDuration, 0, 1)
     aurora.setOpacity(p * 0.9)
     updateMeteor(p)
+    // 视频开场顺序：金色光轨螺旋滑行时，树顶星先画出来、地面星环由淡入亮
+    tree.setStarProgress(p)
+    tree.setRingProgress(0.12 + 0.88 * p)
     if (p >= 1) {
       tree.meteor.visible = false
       trail.visible = false
@@ -393,6 +396,9 @@ function animate() {
     }
   } else if (state === 'celebration') {
     aurora.setOpacity(1)
+    // 视频里的变色：成型后整棵树缓慢变色，绿→蓝→紫→红→绿，约 21 秒一个来回
+    const hueFrac = 0.55 * 0.5 * (1 - Math.cos(elapsed * 0.3))
+    tree.setHue(hueFrac * Math.PI * 2)
     // 以总时长计时：祝福在 7.2s、年份在 11s 左右出现
     const total = CONFIG.timeline.meteorDuration + CONFIG.timeline.growDuration + elapsed
     if (!greetingShown && total >= CONFIG.timeline.greetingDelay) {
