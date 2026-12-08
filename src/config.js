@@ -65,7 +65,7 @@ export const CONFIG = {
     snowMobile: 480,
     garland: 600,
     lights: 220,
-    ornaments: 42     // 树身挂饰小球
+    ornaments: 64     // 树身挂饰小球（约一半在背面，64 颗正面才够看）
   },
 
   // ---- 时间轴（秒） ----
