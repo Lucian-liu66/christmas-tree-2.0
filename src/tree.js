@@ -6,7 +6,7 @@
 // ============================================================
 import * as THREE from 'three'
 import { CONFIG } from './config.js'
-import { makeGlowTexture, makeDotTexture, makeRand, clamp, smoothstep } from './particles.js'
+import { makeGlowTexture, makeDotTexture, makeLeafTexture, makeRand, clamp, smoothstep } from './particles.js'
 
 const TREE_H = 7.6
 const TREE_R = 2.7
@@ -15,22 +15,23 @@ const TIERS = 9 // 松针分层：9 层枝叶，每层边缘下垂，轮廓呈�
 /** 该高度处的树冠半径：光滑圆锥 × 阶梯起伏（每层边缘略宽、层间略收） */
 function radiusAt(h) {
   const base = (1 - h) * TREE_R
-  const scallop = 1 + 0.15 * Math.sin(h * Math.PI * TIERS)
+  const scallop = 1 + 0.18 * Math.sin(h * Math.PI * TIERS)
   return Math.max(0.05, base * scallop)
 }
 
 export function createTree(scene, isMobile, glowTex) {
   const rnd = makeRand(20261225)
-  const dotTex = makeDotTexture()
+  const dotTex = makeLeafTexture() // 松针用小叶形贴图，不再用圆点：圆点叠起来就是“一坨色块”
+  const leafTex = dotTex
   const treeCount = isMobile ? CONFIG.particles.treeMobile : CONFIG.particles.tree
   const group = new THREE.Group()
   group.position.y = 0
   scene.add(group)
 
-  // ---------- 树身松针：分层枝叶 + 细小实心圆点 ----------
-  // 旧版是大号柔光点 + 银白/冰蓝配色，叠加后像一坨光；
-  // 新版：2.6 万个小圆点、深绿主色、9 层阶梯轮廓，55% 贴在枝叶表面、
-  // 30% 沿枝条射线排布（针叶纹理）、15% 内部填充（暗色打底显厚度）。
+  // ---------- 树身松针：分层枝叶 + 细小叶形粒子 ----------
+  // 圆点 + 实心底衬叠出来是“一坨颜色”：表面平滑、颜色均匀，没有树叶感；
+  // 改成小叶形贴图 + 更大的深浅/大小变化 + 更密的数量，靠针叶本身出质感，
+  // 底衬只保留很暗的半透明阴影（针叶缝里的暗部），不再是一块亮面。
   const target = new Float32Array(treeCount * 3)
   const start = new Float32Array(treeCount * 3)
   const aSize = new Float32Array(treeCount)
@@ -63,7 +64,7 @@ export function createTree(scene, isMobile, glowTex) {
     const x = Math.cos(a) * r
     const z = Math.sin(a) * r
     // 枝叶边缘下垂：越靠外越低（加深下垂，层与层之间看得出分界）
-    const droop = Math.pow(r / Math.max(0.05, rMax), 2) * 0.32
+    const droop = Math.pow(r / Math.max(0.05, rMax), 2) * 0.38
     const y = 0.15 + h * TREE_H - droop
     target[i * 3] = x
     target[i * 3 + 1] = y
@@ -76,11 +77,11 @@ export function createTree(scene, isMobile, glowTex) {
     const col = pick < 0.88
       ? foliagePalette[Math.floor(rnd() * foliagePalette.length)]
       : pick < 0.95 ? goldTip : frostTip
-    const shade = 0.75 + rnd() * 0.45 // 同色深浅变化，避免平板一块
+    const shade = 0.65 + rnd() * 0.6 // 同色深浅变化拉大：暗绿打底、亮绿针尖，表面不再平板一块
     aColor[i * 3] = col.r * shade
     aColor[i * 3 + 1] = col.g * shade
     aColor[i * 3 + 2] = col.b * shade
-    aSize[i] = 0.035 + rnd() * 0.05
+    aSize[i] = 0.04 + rnd() * 0.075 // 叶形大小差异拉大，针叶长短不一才像真树
     aPhase[i] = rnd() * Math.PI * 2
     aHeight[i] = h
     // 随机散开方向（球面均匀）
@@ -105,7 +106,7 @@ export function createTree(scene, isMobile, glowTex) {
     uExplode: { value: 0 }, // 0 = 聚成树形，1 = 完全炸散
     uTint: { value: new THREE.Color(0xffffff) }, // 主题色：乘到树身粒子上
     uHue: { value: 0 }, // 色相偏移（弧度）：成型后整棵树缓慢变色，绿→蓝→紫→红→绿
-    uMap: { value: dotTex }, // 细腻小圆点贴图，不是柔光
+    uMap: { value: leafTex }, // 细腻小叶贴图，不是柔光圆点
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
   }
   const treeMat = new THREE.ShaderMaterial({
@@ -170,9 +171,10 @@ export function createTree(scene, isMobile, glowTex) {
   treePoints.frustumCulled = false
   group.add(treePoints)
 
-  // ---------- 树身实心底衬：按松针轮廓车削的阶梯圆锥 ----------
-  // 上一版是光滑圆锥，实心是有了，却把针叶层次盖成了“光面锥体”；
-  // 改用 LatheGeometry 按 radiusAt(h) 的阶梯轮廓车削，底衬本身就有 9 层起伏。
+  // ---------- 树身暗部底衬：按松针轮廓车削的阶梯形，只留针叶缝里的阴影 ----------
+  // 之前底衬是不透明亮绿面，整棵树看起来就是“一坨颜色”；
+  // 现在改成很暗的半透明（0.5），颜色再暗一半：缝隙里透出的是暗绿阴影，
+  // 树叶质感由表面的小叶粒子负责，底衬不再抢戏。
   const lathePts = []
   for (let i = 0; i <= 20; i++) {
     const h = i / 20
@@ -180,7 +182,7 @@ export function createTree(scene, isMobile, glowTex) {
   }
   const coneGeo = new THREE.LatheGeometry(lathePts, 48)
   const coneMat = new THREE.MeshBasicMaterial({
-    color: 0x0d4a26, transparent: true, opacity: 0.92, side: THREE.DoubleSide
+    color: 0x04160c, transparent: true, opacity: 0.5, side: THREE.DoubleSide
   })
   const coreCone = new THREE.Mesh(coneGeo, coneMat)
   coreCone.position.y = 1.0 // 底衬从 1.0 起，1.0 以下留给树干和底部松针
@@ -189,8 +191,8 @@ export function createTree(scene, isMobile, glowTex) {
   let hueFrac = 0
   const tintColor = new THREE.Color(0xffffff)
   function updateConeColor() {
-    // 底衬跟着变色循环 / 主题走：色相偏移 + 主题色相乘
-    coneMat.color.setHSL((0.36 + hueFrac) % 1, 0.62, 0.16).multiply(tintColor)
+    // 底衬永远很暗：只跟着色相轻轻 tint，亮度锁在 0.07，不再是一块亮面
+    coneMat.color.setHSL((0.36 + hueFrac) % 1, 0.55, 0.07).multiply(tintColor)
   }
 
   // ---------- 树干：深棕色圆柱 + 底座，树底不再悬空 ----------
@@ -561,7 +563,7 @@ export function createTree(scene, isMobile, glowTex) {
     starGroup.scale.setScalar(Math.max(0.001, starP * (1 - explode * 0.9)))
     starLight.intensity = starP * 10 * k
     coreLight.intensity = growth * 8 * (1 - explode * 0.7)
-    coreCone.material.opacity = 0.92 * (1 - explode)
+    coreCone.material.opacity = 0.5 * (1 - explode)
     coreCone.visible = growth > 0.02 && explode < 0.5
     gifts.visible = growth > 0.85 && explode < 0.5
     for (const m of ornamentMats) m.opacity = ornamentT * k
