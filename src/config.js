@@ -69,7 +69,7 @@ export const CONFIG = {
     lights: 220,
     ornaments: 64,     // 树身挂饰小球（约一半在背面，64 颗正面才够看）
     treeFlakes: 22,   // 树身雪花饰品
-    bells: 12         // 树身金色小铃铛
+    bells: 16         // 树身金色小铃铛
   },
 
   // ---- 时间轴（秒） ----
@@ -80,9 +80,9 @@ export const CONFIG = {
     starFormDuration: 1.8, // 五角星最先在画面中央画出来
     starHoldDuration: 1.0, // 星画好后在中央稍作停留、轻轻呼吸
     starRiseDuration: 1.8, // 五角星升到树顶
-    growDuration: 5.5,     // 树慢慢汇聚生长
-    greetingDelay: 11.0,   // 祝福揭晓（开场全长约 10.1s 后）
-    yearDelay: 14.5        // 年份汇聚显现（高潮后数秒）
+    growDuration: 7.0,     // 树慢慢汇聚生长（之前 5.5s，下半部 3 秒就成形了，不够慢）
+    greetingDelay: 12.6,   // 祝福揭晓（开场全长约 11.6s 后）
+    yearDelay: 16.0        // 年份汇聚显现（高潮后数秒）
   },
 
   // ---- 泛光（Bloom）：阈值提高、强度降低，只让星星 / 彩灯 / 烟花发光，
