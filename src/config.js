@@ -42,6 +42,10 @@ export const CONFIG = {
       gold: 0xffd98c,
       champagne: 0xffe9b0
     },
+    // 松针主色：深绿打底，少量亮绿 / 金色针尖 / 银色霜点，拒绝荧光白
+    foliage: [0x0d5c2e, 0x177a3d, 0x1f8f4a, 0x2fae6e, 0x0a4a26],
+    foliageGold: 0xffd98c,
+    foliageFrost: 0xdfeaff,
     lights: [0xffd166, 0xc0392b, 0x7cc4ff, 0xd9a7ff, 0xff9ff3],
     fireworks: [0xffd166, 0xd9a7ff, 0xeaf2ff, 0xffa26b, 0xff8fb3],
     aurora: ['#2effb0', '#3ad2ff', '#b07cff'], // 翡翠绿 / 冰青 / 淡紫罗兰
@@ -49,17 +53,19 @@ export const CONFIG = {
   },
 
   // ---- 粒子数量（移动端会自动按比例下调，保证流畅） ----
+  // 树身改用细腻小圆点：数量翻倍、单点缩小，靠密度出松针质感而非光晕
   particles: {
-    tree: 9000,        // 树身粒子（桌面）
-    treeMobile: 4500,
+    tree: 26000,       // 树身粒子（桌面）
+    treeMobile: 12000,
     ring: 5200,
     ringMobile: 2800,
     stars: 1100,
     starsMobile: 650,
     snow: 900,         // 三层雪花总和（桌面）
     snowMobile: 480,
-    garland: 420,
-    lights: 150
+    garland: 600,
+    lights: 220,
+    ornaments: 42     // 树身挂饰小球
   },
 
   // ---- 时间轴（秒） ----
@@ -70,11 +76,12 @@ export const CONFIG = {
     yearDelay: 11.0        // 年份汇聚显现（高潮后数秒）
   },
 
-  // ---- 泛光（Bloom）：阈值 0.55 左右，避免过曝发白 ----
+  // ---- 泛光（Bloom）：阈值提高、强度降低，只让星星 / 彩灯 / 烟花发光，
+  // 树身松针不再参与泛光 —— 这是去掉“一坨光污染”的关键 ----
   bloom: {
-    strength: 0.85,
-    radius: 0.55,
-    threshold: 0.55
+    strength: 0.5,
+    radius: 0.4,
+    threshold: 0.68
   },
 
   // ---- 相机 ----
