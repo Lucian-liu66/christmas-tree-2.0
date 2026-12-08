@@ -648,6 +648,7 @@ export function createTree(scene, isMobile, glowTex) {
   let explodeTarget = 0
   let autoRotate = true
   let starP = 0 // 树顶星形成进度：视频里星最先画出来，开场“画星”阶段完成
+  let starPulse = 1 // 星的呼吸脉冲：停留时微微放大缩小
   let ringP = 0.12 // 地面星环形成进度：随流星阶段由淡入亮
   let ornamentT = 0 // 挂饰淡入进度：树长好后 2 秒内逐个显现
 
@@ -700,8 +701,13 @@ export function createTree(scene, isMobile, glowTex) {
     /** 树顶星形成进度（0–1）：开场“画星”阶段调用，星在画面中央形成 */
     setStarProgress(p) {
       starP = clamp(p, 0, 1)
-      starGroup.scale.setScalar(Math.max(0.001, starP))
+      starGroup.scale.setScalar(Math.max(0.001, starP * starPulse))
       starLight.intensity = starP * 10
+    },
+    /** 星的呼吸脉冲（停留时用）：1 = 正常大小，微微放大缩小 */
+    setStarPulse(v) {
+      starPulse = v
+      starGroup.scale.setScalar(Math.max(0.001, starP * starPulse))
     },
     /** 星升到顶：开场先在中央画星（p=0），再以合适的速度升到树顶（p=1） */
     setStarRise(p) {
@@ -739,6 +745,7 @@ export function createTree(scene, isMobile, glowTex) {
       starGroup.position.y = STAR_FORM_Y // 星回到画面中央的形成位置
       garlandStarMat.opacity = 0
       starP = 0
+      starPulse = 1
       ringP = 0.12
       ornamentT = 0
       for (const m of ornamentMats) m.opacity = 0
