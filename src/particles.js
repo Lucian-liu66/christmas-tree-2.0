@@ -33,27 +33,28 @@ export function makeDotTexture() {
   })
 }
 
-/** 松针叶形贴图：尖头椭圆小叶，中心亮、边缘柔 —— 圆点叠起来像“一坨色块”，
-    小叶形叠起来才像真实松针/树叶，表面有纹理和方向感 */
+/** 松针叶形贴图：细长针叶（约 3:1），两头尖、中间亮脉 —— 圆点在 2–3 像素下
+    和圆点没有区别，看起来就是闪粉；针叶必须够细够长，放大后才看得出是叶子。
+    注意：贴图本身不决定方向，方向由每个粒子的 aRot 在 shader 里旋转。 */
 export function makeLeafTexture() {
   return canvasTexture(64, (g, s) => {
     const cx = s / 2, cy = s / 2
-    // 叶形：上下尖、中间宽的柔边椭圆
+    // 针叶形：上下尖、中间窄的细长梭形
     g.beginPath()
-    g.moveTo(cx, 3)
-    g.bezierCurveTo(cx + s * 0.34, cy - s * 0.18, cx + s * 0.34, cy + s * 0.18, cx, s - 3)
-    g.bezierCurveTo(cx - s * 0.34, cy + s * 0.18, cx - s * 0.34, cy - s * 0.18, cx, 3)
+    g.moveTo(cx, 2)
+    g.bezierCurveTo(cx + s * 0.13, cy - s * 0.2, cx + s * 0.13, cy + s * 0.2, cx, s - 2)
+    g.bezierCurveTo(cx - s * 0.13, cy + s * 0.2, cx - s * 0.13, cy - s * 0.2, cx, 2)
     g.closePath()
-    const grad = g.createRadialGradient(cx, cy, 1, cx, cy, s * 0.36)
+    const grad = g.createRadialGradient(cx, cy, 1, cx, cy, s * 0.3)
     grad.addColorStop(0, 'rgba(255,255,255,1)')
     grad.addColorStop(0.55, 'rgba(255,255,255,0.85)')
-    grad.addColorStop(1, 'rgba(255,255,255,0.55)')
+    grad.addColorStop(1, 'rgba(255,255,255,0.5)')
     g.fillStyle = grad
     g.fill()
     // 叶脉：中间一道亮线
-    g.strokeStyle = 'rgba(255,255,255,0.9)'
-    g.lineWidth = 2
-    g.beginPath(); g.moveTo(cx, 6); g.lineTo(cx, s - 6); g.stroke()
+    g.strokeStyle = 'rgba(255,255,255,0.95)'
+    g.lineWidth = 2.5
+    g.beginPath(); g.moveTo(cx, 5); g.lineTo(cx, s - 5); g.stroke()
   })
 }
 
