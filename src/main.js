@@ -396,9 +396,8 @@ function animate() {
     }
   } else if (state === 'celebration') {
     aurora.setOpacity(1)
-    // 视频里的变色：成型后整棵树缓慢变色，绿→蓝→紫→红→绿，约 21 秒一个来回
-    const hueFrac = 0.55 * 0.5 * (1 - Math.cos(elapsed * 0.3))
-    tree.setHue(hueFrac * Math.PI * 2)
+    // 树叶固定绿色，不再循环变色：变色会让整棵树在紫—蓝—绿之间漂移，
+    // 像“一坨颜色”而不是真松树；视频的变色是粒子特效，真树叶是绿的。
     // 以总时长计时：祝福在 7.2s、年份在 11s 左右出现
     const total = CONFIG.timeline.meteorDuration + CONFIG.timeline.growDuration + elapsed
     if (!greetingShown && total >= CONFIG.timeline.greetingDelay) {
