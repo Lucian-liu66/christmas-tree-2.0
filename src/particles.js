@@ -33,6 +33,30 @@ export function makeDotTexture() {
   })
 }
 
+/** 松针叶形贴图：尖头椭圆小叶，中心亮、边缘柔 —— 圆点叠起来像“一坨色块”，
+    小叶形叠起来才像真实松针/树叶，表面有纹理和方向感 */
+export function makeLeafTexture() {
+  return canvasTexture(64, (g, s) => {
+    const cx = s / 2, cy = s / 2
+    // 叶形：上下尖、中间宽的柔边椭圆
+    g.beginPath()
+    g.moveTo(cx, 3)
+    g.bezierCurveTo(cx + s * 0.34, cy - s * 0.18, cx + s * 0.34, cy + s * 0.18, cx, s - 3)
+    g.bezierCurveTo(cx - s * 0.34, cy + s * 0.18, cx - s * 0.34, cy - s * 0.18, cx, 3)
+    g.closePath()
+    const grad = g.createRadialGradient(cx, cy, 1, cx, cy, s * 0.36)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.55, 'rgba(255,255,255,0.85)')
+    grad.addColorStop(1, 'rgba(255,255,255,0.55)')
+    g.fillStyle = grad
+    g.fill()
+    // 叶脉：中间一道亮线
+    g.strokeStyle = 'rgba(255,255,255,0.9)'
+    g.lineWidth = 2
+    g.beginPath(); g.moveTo(cx, 6); g.lineTo(cx, s - 6); g.stroke()
+  })
+}
+
 /** 柔和辉光圆点：粒子、灯带、烟花、星星共用 */
 export function makeGlowTexture() {
   return canvasTexture(64, (g, s) => {
