@@ -14,6 +14,25 @@ function canvasTexture(size, draw) {
   return tex
 }
 
+/** 细腻针叶圆点：实心小圆核 + 极淡光晕，专给树身松针用。
+    旧版共用的柔和辉光贴图太“糊”，几千个叠加就是一坨光污染；
+    这个贴图核小边硬，成千上万个叠在一起仍是一棵有纹理的树。 */
+export function makeDotTexture() {
+  return canvasTexture(64, (g, s) => {
+    const cx = s / 2, cy = s / 2
+    // 外层极淡光晕
+    const halo = g.createRadialGradient(cx, cy, 0, cx, cy, s / 2)
+    halo.addColorStop(0, 'rgba(255,255,255,0.28)')
+    halo.addColorStop(0.45, 'rgba(255,255,255,0.10)')
+    halo.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = halo
+    g.fillRect(0, 0, s, s)
+    // 实心圆核
+    g.fillStyle = 'rgba(255,255,255,1)'
+    g.beginPath(); g.arc(cx, cy, s * 0.20, 0, Math.PI * 2); g.fill()
+  })
+}
+
 /** 柔和辉光圆点：粒子、灯带、烟花、星星共用 */
 export function makeGlowTexture() {
   return canvasTexture(64, (g, s) => {
