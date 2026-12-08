@@ -15,7 +15,7 @@ const TIERS = 9 // 松针分层：9 层枝叶，每层边缘下垂，轮廓呈�
 /** 该高度处的树冠半径：光滑圆锥 × 阶梯起伏（每层边缘略宽、层间略收） */
 function radiusAt(h) {
   const base = (1 - h) * TREE_R
-  const scallop = 1 + 0.10 * Math.sin(h * Math.PI * TIERS)
+  const scallop = 1 + 0.15 * Math.sin(h * Math.PI * TIERS)
   return Math.max(0.05, base * scallop)
 }
 
@@ -42,7 +42,7 @@ export function createTree(scene, isMobile, glowTex) {
   const goldTip = new THREE.Color(CONFIG.colors.foliageGold)
   const frostTip = new THREE.Color(CONFIG.colors.foliageFrost)
   for (let i = 0; i < treeCount; i++) {
-    const h = Math.pow(rnd(), 0.9) // 高度 0=底部 1=树顶，底部更密
+    const h = Math.pow(rnd(), 0.7) // 高度 0=底部 1=树顶，底部更密（下半部加厚，不透黑底）
     const rMax = radiusAt(h)
     const kind = rnd()
     let r, a
@@ -62,8 +62,8 @@ export function createTree(scene, isMobile, glowTex) {
     }
     const x = Math.cos(a) * r
     const z = Math.sin(a) * r
-    // 枝叶边缘下垂：越靠外越低
-    const droop = Math.pow(r / Math.max(0.05, rMax), 2) * 0.22
+    // 枝叶边缘下垂：越靠外越低（加深下垂，层与层之间看得出分界）
+    const droop = Math.pow(r / Math.max(0.05, rMax), 2) * 0.32
     const y = 0.15 + h * TREE_H - droop
     target[i * 3] = x
     target[i * 3 + 1] = y
@@ -172,10 +172,10 @@ export function createTree(scene, isMobile, glowTex) {
 
   // ---------- 树干：深棕色圆柱，树底不再悬空 ----------
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.2, 0.28, 0.9, 12),
+    new THREE.CylinderGeometry(0.26, 0.36, 1.0, 12),
     new THREE.MeshBasicMaterial({ color: 0x5a3a22 })
   )
-  trunk.position.y = 0.45
+  trunk.position.y = 0.5
   group.add(trunk)
 
   // ---------- 螺旋流光灯带：细金线，贴着阶梯树冠走 ----------
@@ -270,10 +270,10 @@ export function createTree(scene, isMobile, glowTex) {
   starDots.frustumCulled = false
   starGroup.add(starDots)
   const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: 0xffe9a8, transparent: true, opacity: 0.55,
+    map: glowTex, color: 0xffe9a8, transparent: true, opacity: 0.32,
     depthWrite: false, blending: THREE.AdditiveBlending
   }))
-  starGlow.scale.setScalar(1.8)
+  starGlow.scale.setScalar(1.05)
   starGroup.add(starGlow)
   const starLight = new THREE.PointLight(0xffd98c, 0, 12, 1.6)
   starGroup.add(starLight)
@@ -290,7 +290,7 @@ export function createTree(scene, isMobile, glowTex) {
     const mat = new THREE.MeshBasicMaterial({
       color: ornamentColors[i % ornamentColors.length], transparent: true, opacity: 0
     })
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.06 + rnd() * 0.05, 12, 12), mat)
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.04 + rnd() * 0.035, 12, 12), mat)
     ball.position.set(Math.cos(a) * r, 0.2 + h * TREE_H, Math.sin(a) * r)
     ornamentMats.push(mat)
     ornaments.add(ball)
@@ -527,7 +527,7 @@ export function createTree(scene, isMobile, glowTex) {
     garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85) * k
     lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85) * k
     starGroup.scale.setScalar(Math.max(0.001, starP * (1 - explode * 0.9)))
-    starLight.intensity = starP * 16 * k
+    starLight.intensity = starP * 10 * k
     coreLight.intensity = growth * 8 * (1 - explode * 0.7)
     gifts.visible = growth > 0.85 && explode < 0.5
     for (const m of ornamentMats) m.opacity = ornamentT * k
@@ -561,7 +561,7 @@ export function createTree(scene, isMobile, glowTex) {
     setStarProgress(p) {
       starP = clamp(p, 0, 1)
       starGroup.scale.setScalar(Math.max(0.001, starP))
-      starLight.intensity = starP * 16
+      starLight.intensity = starP * 10
     },
     /** 地面星环形成进度（0–1）：流星阶段由淡入亮 */
     setRingProgress(p) { ringP = clamp(p, 0.05, 1) },
@@ -630,7 +630,7 @@ export function createTree(scene, isMobile, glowTex) {
       if (growth >= 1 && autoRotate) {
         group.rotation.y += dt * 0.12
         starGroup.rotation.y = t * 0.6
-        starGlow.material.opacity = 0.45 + 0.12 * Math.sin(t * 2.4)
+        starGlow.material.opacity = 0.28 + 0.08 * Math.sin(t * 2.4)
       }
       // 彩灯呼吸
       if (lightMat.opacity > 0) {
