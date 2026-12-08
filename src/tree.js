@@ -315,11 +315,11 @@ export function createTree(scene, isMobile, glowTex) {
     starInnerGeo,
     new THREE.LineBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.8 })
   ))
-  // 轮廓金点：外层 170 + 内层 110，密密地嵌在两条描边上
-  const starDotCount = 280
+  // 轮廓金点：外层 200 + 内层 130，密密地嵌在两条描边上
+  const starDotCount = 330
   const starDotPos = new Float32Array(starDotCount * 3)
-  dotsAlongOutline(starOuter, 170, starDotPos, 0)
-  dotsAlongOutline(starInner, 110, starDotPos, 170)
+  dotsAlongOutline(starOuter, 200, starDotPos, 0)
+  dotsAlongOutline(starInner, 130, starDotPos, 200)
   const starDotGeo = new THREE.BufferGeometry()
   starDotGeo.setAttribute('position', new THREE.BufferAttribute(starDotPos, 3))
   const starDots = new THREE.Points(starDotGeo, new THREE.PointsMaterial({
@@ -348,6 +348,40 @@ export function createTree(scene, isMobile, glowTex) {
   }))
   starSpokes.frustumCulled = false
   starGroup.add(starSpokes)
+  // 星体填充：星形内部密密地填满金色粒子，像视频里那颗“fancy 粒子星”
+  // （之前只有轮廓有点，放大看中间是空的，只有光晕）
+  const fillCount = 550
+  const fillPos = new Float32Array(fillCount * 3)
+  function pointInStar(x, y) {
+    // 射线法：点是否在 10 顶点星形多边形内
+    let inside = false
+    for (let i = 0, j = 9; i < 10; j = i++) {
+      const xi = starOuter[i].x, yi = starOuter[i].y
+      const xj = starOuter[j].x, yj = starOuter[j].y
+      if (((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi) + xi)) inside = !inside
+    }
+    return inside
+  }
+  let fi = 0
+  let guard = 0
+  while (fi < fillCount && guard < fillCount * 40) {
+    guard++
+    const x = (rnd() - 0.5) * 1.44
+    const y = (rnd() - 0.5) * 1.44
+    if (!pointInStar(x, y)) continue
+    fillPos[fi * 3] = x
+    fillPos[fi * 3 + 1] = y
+    fillPos[fi * 3 + 2] = 0
+    fi++
+  }
+  const fillGeo = new THREE.BufferGeometry()
+  fillGeo.setAttribute('position', new THREE.BufferAttribute(fillPos, 3))
+  const starFill = new THREE.Points(fillGeo, new THREE.PointsMaterial({
+    size: 0.055, map: dotTex, color: 0xffd98c, transparent: true,
+    opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+  }))
+  starFill.frustumCulled = false
+  starGroup.add(starFill)
   // 星心一小团柔光：很小很淡，只给星星中心一点亮度，不是大圆盘
   const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTex, color: 0xffe9a8, transparent: true, opacity: 0.3,
@@ -396,7 +430,7 @@ export function createTree(scene, isMobile, glowTex) {
     const spr = new THREE.Sprite(mat)
     spr.position.set(Math.cos(a) * r, 0.2 + h * TREE_H, Math.sin(a) * r)
     spr.scale.setScalar(0.16 + rnd() * 0.12)
-    spr.userData.rotSpeed = (rnd() - 0.5) * 0.6
+    spr.userData.rotSpeed = (rnd() - 0.5) * 1.6 // 转快一点：六瓣雪花转 60° 看起来一样，转太慢截图里看不出在转
     group.add(spr)
     treeFlakes.push(spr)
     flakeMats.push(mat)
@@ -412,8 +446,8 @@ export function createTree(scene, isMobile, glowTex) {
     new THREE.Vector2(0.001, 0.13)
   ], 14)
   const bellMat = new THREE.MeshStandardMaterial({
-    color: 0xd4af37, metalness: 0.85, roughness: 0.3,
-    emissive: 0x442200, emissiveIntensity: 0.35, transparent: true, opacity: 0
+    color: 0xffd166, metalness: 0.85, roughness: 0.22,
+    emissive: 0x664411, emissiveIntensity: 0.5, transparent: true, opacity: 0
   })
   const bells = []
   for (let i = 0; i < CONFIG.particles.bells; i++) {
@@ -422,6 +456,7 @@ export function createTree(scene, isMobile, glowTex) {
     const r = radiusAt(h) * 0.98
     const bell = new THREE.Mesh(bellGeo, bellMat)
     bell.position.set(Math.cos(a) * r, 0.2 + h * TREE_H, Math.sin(a) * r)
+    bell.scale.setScalar(1.5) // 铃铛放大 1.5 倍：之前太小太暗，混在挂饰里看不见
     bell.userData.phase = rnd() * Math.PI * 2
     group.add(bell)
     bells.push(bell)
@@ -788,10 +823,10 @@ export function createTree(scene, isMobile, glowTex) {
         bellMat.opacity = ornamentT * (1 - explode)
         for (const m of flakeMats) m.opacity = ornamentT * 0.9 * (1 - explode)
       }
-      // 铃铛轻摇 + 树身雪花慢转
+      // 铃铛轻摇 + 树身雪花慢转（幅度加大：之前摆得太小，截图里看不出在动）
       for (const bell of bells) {
-        bell.rotation.z = Math.sin(t * 1.3 + bell.userData.phase) * 0.14
-        bell.rotation.x = Math.cos(t * 1.1 + bell.userData.phase) * 0.08
+        bell.rotation.z = Math.sin(t * 2.0 + bell.userData.phase) * 0.26
+        bell.rotation.x = Math.cos(t * 1.6 + bell.userData.phase) * 0.14
       }
       for (const spr of treeFlakes) {
         spr.material.rotation += dt * spr.userData.rotSpeed
