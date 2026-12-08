@@ -58,6 +58,33 @@ export function makeLeafTexture() {
   })
 }
 
+/** 金色五角星贴图：实心五角星 + 淡淡金色光晕，专给灯带上的金星用。
+    之前的 makeStarTexture 是四角十字星芒，放大看是十字闪光，不是五角星。 */
+export function makeGoldStarTexture() {
+  return canvasTexture(128, (g, s) => {
+    const cx = s / 2, cy = s / 2
+    // 外层淡淡金色光晕
+    const halo = g.createRadialGradient(cx, cy, 0, cx, cy, s / 2)
+    halo.addColorStop(0, 'rgba(255,214,102,0.55)')
+    halo.addColorStop(0.5, 'rgba(255,214,102,0.18)')
+    halo.addColorStop(1, 'rgba(255,214,102,0)')
+    g.fillStyle = halo
+    g.fillRect(0, 0, s, s)
+    // 实心五角星
+    g.fillStyle = 'rgba(255,214,102,1)'
+    g.beginPath()
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? s * 0.32 : s * 0.13
+      const a = (i * Math.PI) / 5 - Math.PI / 2
+      const x = cx + Math.cos(a) * rad
+      const y = cy + Math.sin(a) * rad
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y)
+    }
+    g.closePath()
+    g.fill()
+  })
+}
+
 /** 柔和辉光圆点：粒子、灯带、烟花、星星共用 */
 export function makeGlowTexture() {
   return canvasTexture(64, (g, s) => {
