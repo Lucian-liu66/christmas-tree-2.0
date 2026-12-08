@@ -6,7 +6,7 @@
 // ============================================================
 import * as THREE from 'three'
 import { CONFIG } from './config.js'
-import { makeGlowTexture, makeDotTexture, makeLeafTexture, makeGoldStarTexture, makeRand, clamp, smoothstep } from './particles.js'
+import { makeGlowTexture, makeDotTexture, makeLeafTexture, makeGoldStarTexture, makeSnowflakeTexture, makeRand, clamp, smoothstep } from './particles.js'
 
 const TREE_H = 7.6
 const TREE_R = 2.7
@@ -78,14 +78,14 @@ export function createTree(scene, isMobile, glowTex) {
     start[i * 3 + 1] = 0.1 + rnd() * 0.3
     start[i * 3 + 2] = (rnd() - 0.5) * 0.6
     const pick = rnd()
-    const col = pick < 0.96
+    const col = pick < 0.97
       ? foliagePalette[Math.floor(rnd() * foliagePalette.length)]
-      : pick < 0.98 ? goldTip : frostTip // 金色针尖 2%、霜点 2%：再多就是满树金色碎点
-    const shade = 0.65 + rnd() * 0.6 // 同色深浅变化拉大：暗绿打底、亮绿针尖，表面不再平板一块
+      : pick < 0.98 ? goldTip : frostTip // 金色针尖只剩 1%、霜点 2%：再多就是满树塑料亮点
+    const shade = 0.6 + rnd() * 0.55 // 深浅拉大：暗绿打底、亮绿针尖，缝隙透出暗色才有深度
     aColor[i * 3] = col.r * shade
     aColor[i * 3 + 1] = col.g * shade
     aColor[i * 3 + 2] = col.b * shade
-    aSize[i] = 0.09 + rnd() * 0.11 // 针叶大小收一收：之前最大最小差太多，显得碎
+    aSize[i] = 0.06 + rnd() * 0.08 // 针叶更细更密（0.06–0.14）：视频里的针叶细密如绒，粗针叶才像塑料
     aPhase[i] = rnd() * Math.PI * 2
     aHeight[i] = h
     aRot[i] = rnd() * Math.PI * 2
@@ -190,27 +190,9 @@ export function createTree(scene, isMobile, glowTex) {
   // ---------- 底衬已删除：光滑锥体就是“一坨颜色”的来源 ----------
   // 之前不管多暗多透明，只要有一层连续曲面，层边、树尖和轮廓外侧就会露出一大片
   // 光滑“底板”，针叶只是浮在它上面；真树的实心感来自针叶本身的密度和深浅，
-  // 不是一块板。删掉底衬后，树身由 4.2 万片针叶 + 暗色内部填充构成，
+  // 不是一块板。删掉底衬后，树身由 9.5 万片细针叶 + 暗色内部填充构成，
   // 缝隙里透出的是暗绿针叶和夜空，像真松树一样有深度。
-  // （树干保留：它在树身内部下方，透过底部针叶缝隙隐约可见。）
-
-  // ---------- 树干：深棕色圆柱 + 底座 ----------
-  // 炸开后树干不能留在原地：那会像个光秃秃的树桩，特别突兀；
-  // 所以树干材质做成可淡出的，炸开时跟着针叶一起消失，汇聚时再回来。
-  const trunkMat = new THREE.MeshBasicMaterial({ color: 0x8a5a2b, transparent: true })
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.32, 1.2, 12),
-    trunkMat
-  )
-  trunk.position.y = 0.6
-  group.add(trunk)
-  const trunkBaseMat = new THREE.MeshBasicMaterial({ color: 0x4a2c14, transparent: true })
-  const trunkBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.36, 0.4, 0.14, 16),
-    trunkBaseMat
-  )
-  trunkBase.position.y = 0.07
-  group.add(trunkBase)
+  // 树干已彻底删除：它从头到尾都不出现，视频里的树也没有树桩。
 
   // ---------- 螺旋流光灯带：细金线，贴着阶梯树冠走 ----------
   const garlandCount = CONFIG.particles.garland
@@ -290,45 +272,89 @@ export function createTree(scene, isMobile, glowTex) {
   lights.frustumCulled = false
   group.add(lights)
 
-  // ---------- 树顶星：金色线框五角星 + 沿轮廓的细小星点 ----------
-  // 视频里的星是细线勾边的空心星，不是实心光块；实心拉伸体 + 大光晕正是“光污染”的来源
+  // ---------- 树顶星：精致的双层描边五角星（照视频里 0:02 那颗星） ----------
+  // 视频里的星不是一根细线：外层大星 + 内层小星双层描边，轮廓上密密麻麻
+  // 嵌满金色粒子，星芒之间还有细密的金线，中心亮、边缘锐，非常精致；
+  // 之前只有一根细线 + 60 个点，放大看太简陋。
+  const STAR_FORM_Y = 3.4 // 星最初在画面中央形成的位置（开场先画星，再升到顶）
+  const STAR_TOP_Y = TREE_H + 0.45
   const starGroup = new THREE.Group()
-  starGroup.position.set(0, TREE_H + 0.45, 0)
+  starGroup.position.set(0, STAR_FORM_Y, 0)
   starGroup.scale.setScalar(0.001)
-  const starOutline = []
-  for (let i = 0; i < 10; i++) {
-    const rad = i % 2 === 0 ? 0.55 : 0.23
-    const a = (i * Math.PI) / 5 - Math.PI / 2
-    starOutline.push(new THREE.Vector3(Math.cos(a) * rad, Math.sin(a) * rad, 0))
+  function starOutlinePoints(outer, inner, rot) {
+    const pts = []
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? outer : inner
+      const a = (i * Math.PI) / 5 - Math.PI / 2 + rot
+      pts.push(new THREE.Vector3(Math.cos(a) * rad, Math.sin(a) * rad, 0))
+    }
+    pts.push(pts[0].clone())
+    return pts
   }
-  starOutline.push(starOutline[0].clone())
-  const starLineGeo = new THREE.BufferGeometry().setFromPoints(starOutline)
+  function dotsAlongOutline(pts, count, pos, offset) {
+    for (let i = 0; i < count; i++) {
+      const seg = Math.floor((i / count) * 10)
+      const t = (i / count) * 10 - seg
+      const p0 = pts[seg]
+      const p1 = pts[seg + 1]
+      pos[offset + i * 3] = p0.x + (p1.x - p0.x) * t
+      pos[offset + i * 3 + 1] = p0.y + (p1.y - p0.y) * t
+      pos[offset + i * 3 + 2] = 0
+    }
+  }
+  const starOuter = starOutlinePoints(0.72, 0.30, 0)
+  const starInner = starOutlinePoints(0.42, 0.18, Math.PI / 5) // 内层小星转 36°，星角错开
+  const starLineGeo = new THREE.BufferGeometry().setFromPoints(starOuter)
   const starLine = new THREE.Line(
     starLineGeo,
     new THREE.LineBasicMaterial({ color: 0xffd98c, transparent: true, opacity: 0.95 })
   )
   starGroup.add(starLine)
-  // 沿轮廓撒一圈细小金色星点，星形更立体
-  const starDotPos = new Float32Array(60 * 3)
-  for (let i = 0; i < 60; i++) {
-    const seg = Math.floor((i / 60) * 10)
-    const t = (i / 60) * 10 - seg
-    const p0 = starOutline[seg]
-    const p1 = starOutline[seg + 1]
-    starDotPos[i * 3] = p0.x + (p1.x - p0.x) * t
-    starDotPos[i * 3 + 1] = p0.y + (p1.y - p0.y) * t
-    starDotPos[i * 3 + 2] = 0
-  }
+  const starInnerGeo = new THREE.BufferGeometry().setFromPoints(starInner)
+  starGroup.add(new THREE.Line(
+    starInnerGeo,
+    new THREE.LineBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.8 })
+  ))
+  // 轮廓金点：外层 170 + 内层 110，密密地嵌在两条描边上
+  const starDotCount = 280
+  const starDotPos = new Float32Array(starDotCount * 3)
+  dotsAlongOutline(starOuter, 170, starDotPos, 0)
+  dotsAlongOutline(starInner, 110, starDotPos, 170)
   const starDotGeo = new THREE.BufferGeometry()
   starDotGeo.setAttribute('position', new THREE.BufferAttribute(starDotPos, 3))
   const starDots = new THREE.Points(starDotGeo, new THREE.PointsMaterial({
-    size: 0.09, map: dotTex, color: 0xffe9a8, transparent: true,
+    size: 0.075, map: dotTex, color: 0xffe9a8, transparent: true,
     opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
   }))
   starDots.frustumCulled = false
   starGroup.add(starDots)
-  // 星顶不再挂大光晕贴片：它是“发光圆盘”廉价感的来源；
-  // 星星只靠金色线框 + 轮廓星点 + Bloom 微微发光
+  // 星芒内线：中心到 5 个星角各一条细金线，像视频里星心的放射纹
+  const spokeCount = 70
+  const spokePos = new Float32Array(spokeCount * 3)
+  for (let i = 0; i < spokeCount; i++) {
+    const tip = i % 5
+    const a = (tip * Math.PI * 2) / 5 - Math.PI / 2
+    const tt = 0.08 + (Math.floor(i / 5) / 14) * 0.85
+    const jitter = (rnd() - 0.5) * 0.06
+    spokePos[i * 3] = Math.cos(a) * 0.72 * tt + Math.cos(a + Math.PI / 2) * jitter
+    spokePos[i * 3 + 1] = Math.sin(a) * 0.72 * tt + Math.sin(a + Math.PI / 2) * jitter
+    spokePos[i * 3 + 2] = 0
+  }
+  const spokeGeo = new THREE.BufferGeometry()
+  spokeGeo.setAttribute('position', new THREE.BufferAttribute(spokePos, 3))
+  const starSpokes = new THREE.Points(spokeGeo, new THREE.PointsMaterial({
+    size: 0.06, map: dotTex, color: 0xffd98c, transparent: true,
+    opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+  }))
+  starSpokes.frustumCulled = false
+  starGroup.add(starSpokes)
+  // 星心一小团柔光：很小很淡，只给星星中心一点亮度，不是大圆盘
+  const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color: 0xffe9a8, transparent: true, opacity: 0.3,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  }))
+  starGlow.scale.setScalar(1.9)
+  starGroup.add(starGlow)
   const starLight = new THREE.PointLight(0xffd98c, 0, 12, 1.6)
   starGroup.add(starLight)
   group.add(starGroup)
@@ -354,6 +380,52 @@ export function createTree(scene, isMobile, glowTex) {
     ornaments.add(ball)
   }
   group.add(ornaments)
+
+  // ---------- 树身雪花 + 金色小铃铛（圣诞饰品） ----------
+  // 雪花：白色六角冰晶贴片，贴在枝叶表面，缓慢自转
+  const snowflakeTex = makeSnowflakeTexture()
+  const treeFlakes = []
+  const flakeMats = []
+  for (let i = 0; i < CONFIG.particles.treeFlakes; i++) {
+    const h = 0.1 + rnd() * 0.85
+    const a = rnd() * Math.PI * 2
+    const r = radiusAt(h) * 1.02
+    const mat = new THREE.SpriteMaterial({
+      map: snowflakeTex, color: 0xeaf4ff, transparent: true, opacity: 0, depthWrite: false
+    })
+    const spr = new THREE.Sprite(mat)
+    spr.position.set(Math.cos(a) * r, 0.2 + h * TREE_H, Math.sin(a) * r)
+    spr.scale.setScalar(0.16 + rnd() * 0.12)
+    spr.userData.rotSpeed = (rnd() - 0.5) * 0.6
+    group.add(spr)
+    treeFlakes.push(spr)
+    flakeMats.push(mat)
+  }
+  // 铃铛：车床拉出的金色铃铛形，挂在枝叶表面，轻轻摇摆
+  const bellGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(0.055, 0),
+    new THREE.Vector2(0.062, 0.02),
+    new THREE.Vector2(0.05, 0.06),
+    new THREE.Vector2(0.028, 0.1),
+    new THREE.Vector2(0.02, 0.12),
+    new THREE.Vector2(0.001, 0.13)
+  ], 14)
+  const bellMat = new THREE.MeshStandardMaterial({
+    color: 0xd4af37, metalness: 0.85, roughness: 0.3,
+    emissive: 0x442200, emissiveIntensity: 0.35, transparent: true, opacity: 0
+  })
+  const bells = []
+  for (let i = 0; i < CONFIG.particles.bells; i++) {
+    const h = 0.15 + rnd() * 0.8
+    const a = rnd() * Math.PI * 2
+    const r = radiusAt(h) * 0.98
+    const bell = new THREE.Mesh(bellGeo, bellMat)
+    bell.position.set(Math.cos(a) * r, 0.2 + h * TREE_H, Math.sin(a) * r)
+    bell.userData.phase = rnd() * Math.PI * 2
+    group.add(bell)
+    bells.push(bell)
+  }
 
   // ---------- 树底礼盒（可点击打开，里面藏着圣诞礼物） ----------
   // 每个礼盒 = 盒身 + 可掀开的盖子 + 藏在里面的礼物（初始缩到看不见）
@@ -575,31 +647,30 @@ export function createTree(scene, isMobile, glowTex) {
   let explode = 0 // 当前炸散进度 0–1
   let explodeTarget = 0
   let autoRotate = true
-  let starP = 0 // 树顶星形成进度：视频里星最先画出来，0–3s 流星阶段完成
+  let starP = 0 // 树顶星形成进度：视频里星最先画出来，开场“画星”阶段完成
   let ringP = 0.12 // 地面星环形成进度：随流星阶段由淡入亮
   let ornamentT = 0 // 挂饰淡入进度：树长好后 2 秒内逐个显现
 
   function applyExplodeVisuals() {
     treeUniforms.uExplode.value = explode
     const k = 1 - explode
-    // 快淡出：树干 / 顶星 / 灯带 / 金星要跟着针叶一起炸开，不能慢慢磨蹭；
-    // 之前用 k 线性淡出，炸开瞬间树干还立在中央 5–6 秒才消失，特别突兀
+    // 快淡出：顶星 / 灯带 / 金星 / 铃铛 / 雪花要跟着针叶一起炸开，不能慢慢磨蹭；
+    // 之前用 k 线性淡出，炸开瞬间东西还留在原地 5–6 秒才消失，特别突兀
+    // （树干已彻底删除，不再有树桩的问题）
     const kFast = 1 - Math.min(1, explode * 2.5)
     garlandMat.opacity = clamp((growth - 0.25) * 2.2, 0, 0.85) * kFast
     lightMat.opacity = clamp((growth - 0.45) * 2.0, 0, 0.85) * k
     starGroup.scale.setScalar(Math.max(0.001, starP * kFast))
     starLight.intensity = starP * 10 * k
     coreLight.intensity = growth * 8 * (1 - explode * 0.7)
-    // 炸开时树干和底座跟着消失，不然原地剩个光秃秃的树桩
-    trunkMat.opacity = kFast
-    trunkBaseMat.opacity = kFast
-    trunk.visible = trunkBase.visible = explode < 0.4
-    // 顶星整组也要藏起来：只缩 scale 不够，星点是 Points，缩到 0.001 时 60 个
+    // 顶星整组也要藏起来：只缩 scale 不够，星点是 Points，缩到 0.001 时几百个
     // 金点会叠在同一个位置，变成一个 15px 左右的白色亮点，炸开后还留在原地
     starGroup.visible = explode < 0.4
     garlandStarMat.opacity = garlandMat.opacity
     gifts.visible = growth > 0.85 && explode < 0.5
     for (const m of ornamentMats) m.opacity = ornamentT * k
+    bellMat.opacity = ornamentT * kFast
+    for (const m of flakeMats) m.opacity = ornamentT * 0.9 * kFast
   }
 
   return {
@@ -626,11 +697,16 @@ export function createTree(scene, isMobile, glowTex) {
     },
     setAutoRotate(v) { autoRotate = !!v },
     get autoRotate() { return autoRotate },
-    /** 树顶星形成进度（0–1）：流星阶段调用，星先画出来 */
+    /** 树顶星形成进度（0–1）：开场“画星”阶段调用，星在画面中央形成 */
     setStarProgress(p) {
       starP = clamp(p, 0, 1)
       starGroup.scale.setScalar(Math.max(0.001, starP))
       starLight.intensity = starP * 10
+    },
+    /** 星升到顶：开场先在中央画星（p=0），再以合适的速度升到树顶（p=1） */
+    setStarRise(p) {
+      const e = 1 - Math.pow(1 - clamp(p, 0, 1), 3) // easeOutCubic：起步稳、到顶缓
+      starGroup.position.y = STAR_FORM_Y + (STAR_TOP_Y - STAR_FORM_Y) * e
     },
     /** 地面星环形成进度（0–1）：流星阶段由淡入亮 */
     setRingProgress(p) { ringP = clamp(p, 0.05, 1) },
@@ -659,17 +735,15 @@ export function createTree(scene, isMobile, glowTex) {
       explodeTarget = 0
       treeUniforms.uExplode.value = 0
       treeUniforms.uHue.value = 0
-      // 树干和底座恢复可见（炸开时淡出过，重播时要回来）
-      trunkMat.opacity = 1
-      trunkBaseMat.opacity = 1
-      trunk.visible = true
-      trunkBase.visible = true
       starGroup.visible = true
+      starGroup.position.y = STAR_FORM_Y // 星回到画面中央的形成位置
       garlandStarMat.opacity = 0
       starP = 0
       ringP = 0.12
       ornamentT = 0
       for (const m of ornamentMats) m.opacity = 0
+      bellMat.opacity = 0
+      for (const m of flakeMats) m.opacity = 0
       starGroup.scale.setScalar(0.001)
       starLight.intensity = 0
     },
@@ -704,6 +778,16 @@ export function createTree(scene, isMobile, glowTex) {
       if (growth >= 1 && ornamentT < 1) {
         ornamentT = Math.min(1, ornamentT + dt * 0.5)
         for (const m of ornamentMats) m.opacity = ornamentT * (1 - explode)
+        bellMat.opacity = ornamentT * (1 - explode)
+        for (const m of flakeMats) m.opacity = ornamentT * 0.9 * (1 - explode)
+      }
+      // 铃铛轻摇 + 树身雪花慢转
+      for (const bell of bells) {
+        bell.rotation.z = Math.sin(t * 1.3 + bell.userData.phase) * 0.14
+        bell.rotation.x = Math.cos(t * 1.1 + bell.userData.phase) * 0.08
+      }
+      for (const spr of treeFlakes) {
+        spr.material.rotation += dt * spr.userData.rotSpeed
       }
       // 成型后整棵树缓慢自转（可由自动旋转开关关掉）
       if (growth >= 1 && autoRotate) {
