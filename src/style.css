@@ -17,12 +17,12 @@ html, body {
   display: grid; place-items: center;
   pointer-events: none;
   perspective: 1200px;
-  padding: max(54px, 7vh) 16px max(118px, 15vh);
+  padding: max(54px, 7vh) 16px max(168px, 19vh);
 }
 .realistic-frame {
   --tx: 0px; --ty: 0px; --rx: 0rad; --ry: 0rad; --scale: 1;
   position: relative;
-  width: min(92vw, 72vh, 700px);
+  width: min(90vw, 62vh, 660px);
   aspect-ratio: 1;
   border-radius: 50%;
   transform: translate3d(var(--tx), var(--ty), 0) rotateX(var(--rx)) rotateY(var(--ry)) scale(var(--scale));
@@ -53,6 +53,7 @@ html, body {
   transition: filter 1s ease;
 }
 .realistic-stage.lit .realistic-tree { filter: saturate(1.07) contrast(1.05) brightness(1.05); }
+.realistic-stage.lights-off .realistic-tree { filter: saturate(.92) contrast(1.02) brightness(.76); }
 @keyframes treeBreath {
   from { transform: scale(1.018) translateY(0); }
   to { transform: scale(1.045) translateY(-0.6%); }
@@ -143,12 +144,12 @@ html, body {
 /* 开场页：真实树先完整呈现，文案与按钮落在下方，不遮住圆框 */
 .intro {
   position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center;
-  padding: 24px 24px max(34px, 6vh); transition: opacity 1.1s ease; z-index: 5;
+  padding: 24px 24px max(24px, 4vh); transition: opacity 1.1s ease; z-index: 5;
   pointer-events: none;
 }
 .intro.hidden { opacity: 0; pointer-events: none; }
 .intro-card {
-  text-align: center; padding: 24px 34px 22px; border-radius: 26px;
+  text-align: center; padding: 18px 28px 16px; border-radius: 24px;
   background: rgba(8, 16, 36, .42);
   border: 1px solid rgba(255, 225, 160, .26);
   box-shadow: 0 24px 70px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .12);
@@ -157,10 +158,10 @@ html, body {
   pointer-events: auto;
 }
 .intro-star { display: none; }
-.intro-text { margin: 0; font-size: clamp(1.25rem, 4.2vw, 1.75rem); font-weight: 700; letter-spacing: .08em; color: #f2f7ff; line-height: 1.45; }
+.intro-text { margin: 0; font-size: clamp(1.15rem, 3.8vw, 1.5rem); font-weight: 700; letter-spacing: .08em; color: #f2f7ff; line-height: 1.4; }
 .intro-to { margin: 6px 0 0; font-size: 1rem; letter-spacing: .3em; color: rgba(200, 220, 255, .8); min-height: 1.4em; }
 .start-btn {
-  margin-top: 16px; appearance: none; cursor: pointer;
+  margin-top: 12px; appearance: none; cursor: pointer;
   border: 1px solid rgba(255, 225, 160, .55);
   background: linear-gradient(135deg, rgba(255, 205, 110, .22), rgba(255, 170, 120, .14));
   color: #fff6dd; font-family: inherit; font-size: 1.05rem; letter-spacing: .25em;
@@ -230,8 +231,8 @@ html, body {
 .gift-toast.show { opacity: 1; transform: translateX(-50%); }
 
 @media (max-width: 640px) {
-  .realistic-stage { padding: max(48px, 6vh) 10px max(132px, 17vh); }
-  .realistic-frame { width: min(94vw, 62vh); }
+  .realistic-stage { padding: max(48px, 6vh) 10px max(168px, 24vh); }
+  .realistic-frame { width: min(94vw, 58vh); }
   .intro { padding-bottom: max(26px, 4vh); }
   .intro-card { padding: 20px 22px 18px; border-radius: 22px; }
   .drag-hint { display: none; }

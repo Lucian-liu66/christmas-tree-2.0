@@ -385,12 +385,12 @@ function animate() {
 
   // 真实树舞台：拖动产生轻微视差/倾斜，滚轮与双指缩放圆框；自动轻摆让画面活起来
   const baseDistance = isMobile ? CONFIG.camera.distanceMobile : CONFIG.camera.distance
-  const sway = autoSway ? Math.sin(t * 0.45) * 0.035 : 0
-  const tiltY = clamp(-orbit.theta * 0.18, -0.16, 0.16) + sway
-  const tiltX = clamp((orbit.phi - 1.18) * 0.12, -0.08, 0.08) + (autoSway ? Math.cos(t * 0.38) * 0.012 : 0)
+  const sway = autoSway ? Math.sin(t * 0.45) * 0.045 : 0
+  const tiltY = clamp(-orbit.theta * 0.3, -0.24, 0.24) + sway
+  const tiltX = clamp((orbit.phi - 1.18) * 0.18, -0.12, 0.12) + (autoSway ? Math.cos(t * 0.38) * 0.016 : 0)
   const frameScale = clamp(baseDistance / orbit.distance, 0.84, 1.16)
-  realisticFrameEl.style.setProperty('--tx', `${clamp(-orbit.theta * 18, -26, 26)}px`)
-  realisticFrameEl.style.setProperty('--ty', `${clamp((orbit.phi - 1.18) * 24, -18, 18)}px`)
+  realisticFrameEl.style.setProperty('--tx', `${clamp(-orbit.theta * 28, -40, 40)}px`)
+  realisticFrameEl.style.setProperty('--ty', `${clamp((orbit.phi - 1.18) * 34, -26, 26)}px`)
   realisticFrameEl.style.setProperty('--rx', `${tiltX}rad`)
   realisticFrameEl.style.setProperty('--ry', `${tiltY}rad`)
   realisticFrameEl.style.setProperty('--scale', frameScale.toFixed(3))
