@@ -1,10 +1,9 @@
 // ============================================================
 // main.js —— 入口与动画状态机
-// 状态：idle（待机）→ starForm（五角星最先在中央画出来）→ starHold（星稍作停留）
-//      → starRise（星升到树顶）→ growing（树慢慢汇聚 5.5s，金色光轨绕地环滑行陪衬）
-//      → celebration（祝福 + 烟花循环）
-// 视角：拖拽旋转（带阻尼惯性，限制俯仰）+ 滚轮 / 双指缩放
-// 彩蛋：成型后点击天空空白处，在该位置放一朵烟花
+// 打开页面即呈现封面同款效果：深蓝星空 + 金色圆框 + 真实诺贝松圣诞树。
+// 状态：idle（真实树待点亮）→ celebration（灯光、飘雪、烟花与祝福）
+// 视角：拖拽轻摆 / 视差 + 滚轮 / 双指缩放；点击天空或双击放烟花。
+// 旧粒子树保留在代码中但默认隐藏，避免打开后又变回粒子/贴纸感。
 // ============================================================
 import * as THREE from 'three'
 import { CONFIG, applyUrlParams, greetingSub } from './config.js'
@@ -15,6 +14,7 @@ import { createSnow } from './snow.js'
 import { Fireworks } from './fireworks.js'
 import { AudioEngine } from './audio.js'
 import { makeGlowTexture, clamp } from './particles.js'
+import { REALISTIC_TREE_IMAGE } from './realisticTreeImage.js'
 
 applyUrlParams(CONFIG)
 
@@ -27,6 +27,8 @@ const world = createScene(canvas, isMobile)
 const { scene, camera, composer } = world
 const aurora = createAurora(scene)
 const tree = createTree(scene, isMobile, glowTex)
+tree.group.visible = false // 打开后以真实诺贝松为主视觉，不再呈现粒子树
+tree.meteor.visible = false
 const snow = createSnow(scene, isMobile)
 const audio = new AudioEngine()
 const fireworks = new Fireworks(scene, glowTex, () => audio.fireworkPop())
@@ -35,6 +37,48 @@ const fireworks = new Fireworks(scene, glowTex, () => audio.fireworkPop())
 scene.add(new THREE.AmbientLight(0x334466, 0.6))
 
 // ---------- DOM ----------
+const realisticStageEl = document.getElementById('realistic-stage')
+const realisticFrameEl = document.getElementById('realistic-frame')
+const realisticTreeEl = document.getElementById('realistic-tree')
+const treeSparklesEl = document.getElementById('tree-sparkles')
+const domSnowEl = document.getElementById('dom-snow')
+realisticTreeEl.src = REALISTIC_TREE_IMAGE
+
+// 枝叶深处的暖黄微光：只落在树冠范围内，点亮后像灯串一样呼吸闪烁
+function seededRandom(seed) {
+  let s = seed >>> 0
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0
+    return s / 4294967296
+  }
+}
+const sparkleRand = seededRandom(20261222)
+for (let i = 0; i < 54; i++) {
+  const y = 17 + sparkleRand() * 70
+  const halfWidth = Math.min(39, 4 + (y - 14) * 0.46)
+  const x = 50 + (sparkleRand() * 2 - 1) * halfWidth
+  const dot = document.createElement('span')
+  dot.style.left = `${x}%`
+  dot.style.top = `${y}%`
+  dot.style.setProperty('--s', `${2 + sparkleRand() * 3.6}px`)
+  dot.style.setProperty('--d', `${1.7 + sparkleRand() * 2.1}s`)
+  dot.style.setProperty('--delay', `${-sparkleRand() * 3.8}s`)
+  treeSparklesEl.appendChild(dot)
+}
+// 前景飘雪：让真实树不只是静态封面
+const snowRand = seededRandom(20261225)
+for (let i = 0; i < 58; i++) {
+  const flake = document.createElement('span')
+  const size = 2 + snowRand() * 4.5
+  flake.style.left = `${snowRand() * 100}%`
+  flake.style.width = `${size}px`
+  flake.style.height = `${size}px`
+  flake.style.setProperty('--d', `${7 + snowRand() * 10}s`)
+  flake.style.setProperty('--delay', `${-snowRand() * 16}s`)
+  flake.style.setProperty('--drift', `${(snowRand() - 0.5) * 120}px`)
+  domSnowEl.appendChild(flake)
+}
+
 const introEl = document.getElementById('intro')
 const introTextEl = document.getElementById('intro-text')
 const introToEl = document.getElementById('intro-to')
@@ -61,9 +105,6 @@ function showGiftToast(text) {
   giftToastTimer = window.setTimeout(() => giftToastEl.classList.remove('show'), 2600)
 }
 
-// 点击礼盒 / 天空的射线检测（复用一个 Raycaster）
-const raycaster = new THREE.Raycaster()
-
 introTextEl.textContent = CONFIG.text.intro
 startBtn.textContent = CONFIG.text.startButton
 yearEl.textContent = CONFIG.text.year
@@ -71,10 +112,12 @@ if (CONFIG.text.to) introToEl.textContent = `To ${CONFIG.text.to}`
 greetingSubEl.textContent = greetingSub(CONFIG)
 
 // ---------- 状态机 ----------
-let state = 'idle' // idle | starForm | starHold | starRise | growing | celebration
+let state = 'idle' // idle | celebration
 let stateStart = 0 // 当前阶段开始的 performance.now()/1000
 let elapsed = 0
-let meteorBurst = false // 树生长时金色光轨只爆发一次
+let lightsOn = true
+let autoSway = true
+let celebrationTimers = []
 
 function setState(next) {
   state = next
@@ -95,20 +138,26 @@ function bloomPulse(strength = 1.5, ms = 900) {
   bloomPulseUntil = performance.now() + ms
 }
 
-// ---------- 参考款互动：炸开 / 汇聚 / 主题循环 / 自动旋转 ----------
-function doExplode() {
-  if (state !== 'celebration' || tree.exploded) return
-  tree.explode()
-  bloomPulse(1.6, 1000)
-  fireworks.burstAt(0, 4.5, 0)
+// ---------- 真实树互动：烟花 / 灯光 / 背景主题 / 轻摆 ----------
+function launchFireworks(count = 2) {
+  if (state !== 'celebration') return
+  bloomPulse(1.45, 900)
+  for (let i = 0; i < count; i++) {
+    window.setTimeout(() => fireworks.autoLaunch(), i * 420)
+  }
   audio.fireworkPop()
-  showGiftToast('💥 粒子炸开 · 点 ✨ 汇聚可以重组')
+}
+function doExplode() {
+  launchFireworks(3)
+  showGiftToast('🎆 烟花绽放')
 }
 function doGather() {
-  if (state !== 'celebration' || !tree.exploded) return
-  tree.reassemble()
-  bloomPulse(1.4, 800)
-  showGiftToast('✨ 粒子重新汇聚成树')
+  if (state !== 'celebration') return
+  lightsOn = !lightsOn
+  realisticStageEl.classList.toggle('lights-off', !lightsOn)
+  gatherBtn.textContent = lightsOn ? '✨ 灯光' : '✨ 已关灯'
+  gatherBtn.classList.toggle('off', !lightsOn)
+  showGiftToast(lightsOn ? '✨ 暖黄灯串点亮' : '✨ 灯光已调暗')
 }
 explodeBtn.addEventListener('click', doExplode)
 gatherBtn.addEventListener('click', doGather)
@@ -117,54 +166,18 @@ let themeIndex = 0
 function applyTheme(i) {
   themeIndex = i % CONFIG.themes.length
   const theme = CONFIG.themes[themeIndex]
-  tree.setTheme(theme.tint)
   aurora.setColors(theme.aurora)
+  realisticStageEl.dataset.theme = theme.name
   themeBtn.textContent = `🎨 ${theme.name}`
-  showGiftToast(`🎨 主题：${theme.name}`)
+  showGiftToast(`🎨 背景主题：${theme.name}`)
 }
 themeBtn.addEventListener('click', () => applyTheme(themeIndex + 1))
 
 rotateBtn.addEventListener('click', () => {
-  const on = !tree.autoRotate
-  tree.setAutoRotate(on)
-  rotateBtn.textContent = on ? '🔄 自动旋转' : '🔄 已暂停'
-  rotateBtn.classList.toggle('off', !on)
+  autoSway = !autoSway
+  rotateBtn.textContent = autoSway ? '🔄 轻摆' : '🔄 已暂停'
+  rotateBtn.classList.toggle('off', !autoSway)
 })
-
-// ---------- 流星拖尾 ----------
-const TRAIL_N = 26
-const trailPos = new Float32Array(TRAIL_N * 3)
-const trailGeo = new THREE.BufferGeometry()
-trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3))
-const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
-  color: 0xffd98c, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending
-}))
-trail.frustumCulled = false
-trail.visible = false
-scene.add(trail)
-const trailHistory = []
-
-function updateMeteor(p) {
-  // p: 0–1，光球沿金色星环螺旋滑行并冲向中心
-  const turns = 2.2
-  const angle = p * turns * Math.PI * 2
-  const radius = 6.4 * (1 - p) + 0.15
-  const x = Math.cos(angle) * radius
-  const z = Math.sin(angle) * radius
-  const y = 0.35 + Math.sin(p * Math.PI) * 0.5
-  tree.meteor.position.set(x, y, z)
-  tree.meteor.visible = true
-  trail.visible = true
-  trailHistory.unshift(new THREE.Vector3(x, y, z))
-  if (trailHistory.length > TRAIL_N) trailHistory.pop()
-  for (let i = 0; i < TRAIL_N; i++) {
-    const v = trailHistory[Math.min(i, trailHistory.length - 1)] || new THREE.Vector3(x, y, z)
-    trailPos[i * 3] = v.x
-    trailPos[i * 3 + 1] = v.y
-    trailPos[i * 3 + 2] = v.z
-  }
-  trailGeo.attributes.position.needsUpdate = true
-}
 
 // ---------- 视角控制（拖拽旋转 + 阻尼 + 滚轮/双指缩放） ----------
 const orbit = {
@@ -234,38 +247,22 @@ function endPointer(e) {
     && performance.now() - downTime < 600
   pointers.delete(e.pointerId)
   if (pointers.size === 0) dragStart = null
-  // 手势：快速上滑炸开（参考款的“上滑炸开”）
+  // 手势：快速上滑放烟花
   if (downPos && state === 'celebration') {
     const dx = e.clientX - downPos.x
     const dy = e.clientY - downPos.y
     if (dy < -90 && Math.abs(dx) < 60 && performance.now() - downTime < 500) {
-      doExplode()
+      launchFireworks(3)
       downPos = null
       return
     }
   }
-  // 彩蛋：成型后点击礼盒开礼物；点击天空空白处放烟花
+  // 彩蛋：点亮后点击天空空白处放烟花；真实树保持在金色圆框中
   if (wasClick && state === 'celebration') {
     const ndc = new THREE.Vector2(
       (e.clientX / window.innerWidth) * 2 - 1,
       -(e.clientY / window.innerHeight) * 2 + 1
     )
-    // 先看有没有点中礼盒
-    raycaster.setFromCamera(ndc, camera)
-    const hits = raycaster.intersectObjects(tree.giftMeshes, true)
-    if (hits.length > 0) {
-      let obj = hits[0].object
-      while (obj && !obj.userData.gift) obj = obj.parent
-      const gift = obj ? obj.userData.gift : null
-      if (gift) {
-        const wasOpened = tree.openGift(gift)
-        audio.giftChime()
-        fireworks.burstAt(hits[0].point.x, hits[0].point.y + 0.4, hits[0].point.z)
-        showGiftToast(wasOpened ? `再看一次 · ${gift.name}` : `打开礼盒 · 得到${gift.name}`)
-        downPos = null
-        return
-      }
-    }
     const ray = new THREE.Raycaster()
     ray.setFromCamera(ndc, camera)
     const point = ray.ray.at(12, new THREE.Vector3())
@@ -277,11 +274,10 @@ function endPointer(e) {
   downPos = null
 }
 canvas.addEventListener('pointerup', endPointer)
-// 手势：双击炸开 / 再双击汇聚（参考款的“双击炸开”）
+// 手势：双击放烟花
 canvas.addEventListener('dblclick', () => {
   if (state !== 'celebration') return
-  if (tree.exploded) doGather()
-  else doExplode()
+  launchFireworks(3)
 })
 canvas.addEventListener('pointercancel', (e) => {
   pointers.delete(e.pointerId)
@@ -297,17 +293,32 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false })
 
 // ---------- 交互：开启 / 音乐 / 重播 / 全屏 ----------
+function clearCelebrationTimers() {
+  for (const id of celebrationTimers) window.clearTimeout(id)
+  celebrationTimers = []
+}
+function lightRealisticTree() {
+  clearCelebrationTimers()
+  setState('celebration')
+  realisticStageEl.classList.add('lit')
+  realisticStageEl.classList.toggle('lights-off', !lightsOn)
+  celebrationTimers.push(window.setTimeout(() => {
+    greetingShown = true
+    showCelebrationUI()
+  }, CONFIG.timeline.greetingDelay * 1000))
+  celebrationTimers.push(window.setTimeout(() => {
+    yearShown = true
+    yearEl.classList.add('show')
+  }, CONFIG.timeline.yearDelay * 1000))
+  celebrationTimers.push(window.setTimeout(() => launchFireworks(2), CONFIG.timeline.fireworkDelay * 1000))
+}
 function startShow() {
   if (state !== 'idle') return
   audio.chime()
   audio.startMusic()
   musicBtn.classList.remove('off')
   introEl.classList.add('hidden')
-  meteorBurst = false
-  tree.meteor.visible = false
-  trail.visible = false
-  setState('starForm')
-  trailHistory.length = 0
+  lightRealisticTree()
 }
 
 startBtn.addEventListener('click', startShow)
@@ -324,27 +335,24 @@ musicBtn.addEventListener('click', () => {
 })
 
 function restartAnimation() {
+  clearCelebrationTimers()
   greetingShown = false
   yearShown = false
-  tree.reset()
   fireworks.reset()
-  aurora.setOpacity(0)
   greetingEl.classList.remove('show')
   yearEl.classList.remove('show')
   dragHintEl.classList.remove('show')
   actionBarEl.classList.remove('show')
   bloomTarget = CONFIG.bloom.strength
   bloomPulseUntil = 0
-  meteorBurst = false
-  trail.visible = false
-  tree.meteor.visible = false
   introEl.classList.add('hidden')
+  realisticStageEl.classList.remove('lit')
   if (!audio.enabled) {
     audio.startMusic()
     musicBtn.classList.remove('off')
   }
-  setState('starForm')
-  trailHistory.length = 0
+  // 重新点亮真实树：短暂停顿后灯串、祝福与烟花依次回来
+  celebrationTimers.push(window.setTimeout(lightRealisticTree, 420))
 }
 replayBtn.addEventListener('click', restartAnimation)
 
@@ -375,75 +383,27 @@ function animate() {
   if (performance.now() > bloomPulseUntil) bloomTarget = CONFIG.bloom.strength
   world.bloom.strength += (bloomTarget - world.bloom.strength) * 0.08
 
-  // 状态机（开场：五角星最先出现 → 稍作停留 → 星升到顶 → 树慢慢汇聚）
-  if (state === 'starForm') {
-    aurora.setOpacity(0.9)
-    // 五角星最先出现：在画面中央画出来，同时地面星环由淡入亮
-    const p = clamp(elapsed / CONFIG.timeline.starFormDuration, 0, 1)
-    tree.setStarProgress(p)
-    tree.setStarRise(0)
-    tree.setRingProgress(0.12 + 0.88 * p)
-    if (p >= 1) setState('starHold')
-  } else if (state === 'starHold') {
-    aurora.setOpacity(0.9)
-    // 星画好后在中央稍作停留、轻轻呼吸，再升上去
-    tree.setStarProgress(1)
-    tree.setStarRise(0)
-    tree.setStarPulse(1 + 0.06 * Math.sin(elapsed * Math.PI * 2))
-    if (elapsed >= CONFIG.timeline.starHoldDuration) {
-      tree.setStarPulse(1)
-      setState('starRise')
-    }
-  } else if (state === 'starRise') {
-    aurora.setOpacity(0.9)
-    // 星以合适的速度升到树顶
-    const p = clamp(elapsed / CONFIG.timeline.starRiseDuration, 0, 1)
-    tree.setStarProgress(1)
-    tree.setStarRise(p)
-    if (p >= 1) setState('growing')
-  } else if (state === 'growing') {
-    aurora.setOpacity(0.9 + 0.1 * Math.sin(t * 0.3))
-    tree.setStarRise(1) // 星留在树顶
-    tree.setStarPulse(1)
-    // 金色光轨改在树生长时绕地环滑行，陪衬汇聚
-    if (!meteorBurst) {
-      const mp = clamp(elapsed / CONFIG.timeline.meteorDuration, 0, 1)
-      updateMeteor(mp)
-      if (mp >= 1) {
-        meteorBurst = true
-        tree.meteor.visible = false
-        trail.visible = false
-        fireworks.burstAt(0, 0.8, 0)
-      }
-    }
-    const p = clamp(elapsed / CONFIG.timeline.growDuration, 0, 1)
-    tree.setGrowth(p)
-    if (p >= 1) {
-      setState('celebration')
-      // 庆祝开始：立即放两朵烟花暖场
-      fireworks.autoLaunch()
-      window.setTimeout(() => fireworks.autoLaunch(), 700)
-    }
+  // 真实树舞台：拖动产生轻微视差/倾斜，滚轮与双指缩放圆框；自动轻摆让画面活起来
+  const baseDistance = isMobile ? CONFIG.camera.distanceMobile : CONFIG.camera.distance
+  const sway = autoSway ? Math.sin(t * 0.45) * 0.035 : 0
+  const tiltY = clamp(-orbit.theta * 0.18, -0.16, 0.16) + sway
+  const tiltX = clamp((orbit.phi - 1.18) * 0.12, -0.08, 0.08) + (autoSway ? Math.cos(t * 0.38) * 0.012 : 0)
+  const frameScale = clamp(baseDistance / orbit.distance, 0.84, 1.16)
+  realisticFrameEl.style.setProperty('--tx', `${clamp(-orbit.theta * 18, -26, 26)}px`)
+  realisticFrameEl.style.setProperty('--ty', `${clamp((orbit.phi - 1.18) * 24, -18, 18)}px`)
+  realisticFrameEl.style.setProperty('--rx', `${tiltX}rad`)
+  realisticFrameEl.style.setProperty('--ry', `${tiltY}rad`)
+  realisticFrameEl.style.setProperty('--scale', frameScale.toFixed(3))
+
+  if (state === 'idle') {
+    aurora.setOpacity(0.58 + 0.08 * Math.sin(t * 0.3))
   } else if (state === 'celebration') {
-    aurora.setOpacity(1)
-    // 树叶固定绿色，不再循环变色：变色会让整棵树在紫—蓝—绿之间漂移，
-    // 像“一坨颜色”而不是真松树；视频的变色是粒子特效，真树叶是绿的。
-    // 以总时长计时：祝福在开场结束后不久、年份在高潮后数秒出现
-    const total = CONFIG.timeline.starFormDuration + CONFIG.timeline.starHoldDuration
-      + CONFIG.timeline.starRiseDuration + CONFIG.timeline.growDuration + elapsed
-    if (!greetingShown && total >= CONFIG.timeline.greetingDelay) {
-      greetingShown = true
-      showCelebrationUI()
-    }
-    if (!yearShown && total >= CONFIG.timeline.yearDelay) {
-      yearShown = true
-      yearEl.classList.add('show')
-    }
+    aurora.setOpacity(0.92 + 0.08 * Math.sin(t * 0.3))
   }
 
   world.update(t)
   aurora.update(t)
-  tree.update(t, dt)
+  // 粒子树已隐藏，打开后只呈现真实诺贝松；这里只更新星空、极光、飘雪与烟花。
   snow.update(t)
   fireworks.update(dt, t, state === 'celebration')
 
@@ -456,6 +416,7 @@ animate()
 // 导出少量状态供调试（不影响正常使用）
 window.__christmasTree = {
   get state() { return state },
+  realistic: true,
   restart: restartAnimation,
   config: CONFIG
 }

@@ -73,16 +73,11 @@ export const CONFIG = {
   },
 
   // ---- 时间轴（秒） ----
-  // 开场顺序：五角星最先在中央画出来 → 稍作停留 → 星升到顶 → 树慢慢汇聚
-  // （金色光轨改在树生长时绕地环滑行，陪衬汇聚）
+  // 打开页面即呈现真实诺贝松；点击开启后依次点亮灯串、祝福、年份与烟花。
   timeline: {
-    meteorDuration: 2.5,   // 金色光轨螺旋滑行（树生长时）
-    starFormDuration: 1.8, // 五角星最先在画面中央画出来
-    starHoldDuration: 1.0, // 星画好后在中央稍作停留、轻轻呼吸
-    starRiseDuration: 1.8, // 五角星升到树顶
-    growDuration: 7.0,     // 树慢慢汇聚生长（之前 5.5s，下半部 3 秒就成形了，不够慢）
-    greetingDelay: 12.6,   // 祝福揭晓（开场全长约 11.6s 后）
-    yearDelay: 16.0        // 年份汇聚显现（高潮后数秒）
+    fireworkDelay: 0.45, // 点亮后第一组烟花
+    greetingDelay: 0.65, // 祝福揭晓
+    yearDelay: 1.75      // 年份显现
   },
 
   // ---- 泛光（Bloom）：阈值提高、强度降低，只让星星 / 彩灯 / 烟花发光，

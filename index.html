@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
-  <meta name="description" content="一棵电影级光影质感的 3D 动态粒子圣诞树：极光、飘雪、烟花与圣诞祝福。" />
+  <meta name="description" content="深蓝星空与金色圆框中的真实诺贝松圣诞树：暖黄灯串、红金装饰球、飘雪、烟花与圣诞祝福。" />
   <title>圣诞树 · Merry Christmas</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,7 +13,18 @@
 </head>
 <body>
   <div id="app">
-    <canvas id="scene" aria-label="3D 粒子圣诞树"></canvas>
+    <canvas id="scene" aria-label="深蓝星空、极光与烟花背景"></canvas>
+
+    <!-- 打开后呈现的真实圣诞树：深蓝星空 + 金色圆框 + 诺贝松枝叶 -->
+    <section id="realistic-stage" class="realistic-stage" aria-label="金色圆框内的真实诺贝松圣诞树">
+      <div id="realistic-frame" class="realistic-frame">
+        <img id="realistic-tree" class="realistic-tree" alt="真实诺贝松圣诞树，墨绿与松绿针叶层层垂落，枝叶间有暖黄灯串和红金装饰球，顶部有温暖发光的金色五角星" draggable="false" />
+        <div id="tree-sparkles" class="tree-sparkles" aria-hidden="true"></div>
+        <div class="star-glow" aria-hidden="true"></div>
+        <div class="frame-shade" aria-hidden="true"></div>
+      </div>
+    </section>
+    <div id="dom-snow" class="dom-snow" aria-hidden="true"></div>
 
     <!-- 年份：高潮节点由金色粒子汇聚显现，平时隐藏 -->
     <div id="year-text" class="year-text" aria-hidden="true">2026</div>
@@ -42,15 +53,15 @@
       <button id="fullscreen-btn" class="ctrl-btn" type="button" title="全屏切换" aria-label="全屏切换">⛶</button>
     </div>
 
-    <!-- 参考款式的操作栏：炸开 / 汇聚 / 主题 / 自动旋转（树成型后出现） -->
+    <!-- 真实圣诞树互动栏（点亮后出现） -->
     <div id="action-bar" class="action-bar" role="group" aria-label="互动操作栏">
-      <button id="explode-btn" class="action-btn" type="button">💥 炸开</button>
-      <button id="gather-btn" class="action-btn" type="button">✨ 汇聚</button>
+      <button id="explode-btn" class="action-btn" type="button">🎆 烟花</button>
+      <button id="gather-btn" class="action-btn" type="button">✨ 灯光</button>
       <button id="theme-btn" class="action-btn" type="button">🎨 银白</button>
-      <button id="rotate-btn" class="action-btn" type="button">🔄 自动旋转</button>
+      <button id="rotate-btn" class="action-btn" type="button">🔄 轻摆</button>
     </div>
 
-    <div id="drag-hint" class="drag-hint" aria-hidden="true">拖动旋转 · 滚轮缩放 · 点击天空放烟花 · 点击礼盒开礼物 · 双击 / 上滑炸开</div>
+    <div id="drag-hint" class="drag-hint" aria-hidden="true">拖动轻摆 · 滚轮缩放 · 点击天空放烟花 · 双击放烟花</div>
     <div id="gift-toast" class="gift-toast" aria-live="polite"></div>
   </div>
   <script type="module" src="/src/main.js"></script>
